@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 1.3.9 — 2026-12-27
+
 ### iPhone
 
 - Link can alert you when the SIM phone’s battery reaches 20% and every five percentage points below it,
