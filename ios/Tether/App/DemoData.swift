@@ -172,7 +172,13 @@ extension AppModel {
         }
     }
 
+    /// Match exactly the reserved numbers accepted by the Android test line.
+    static func isDebugTestNumber(_ number: String) -> Bool {
+        (1...9).contains { number == "+1000000000\($0)" }
+    }
+
     func debugAutoAnswer(_ c: CallInfo) {
+        guard Self.isDebugTestNumber(c.num) else { return }
         let args = ProcessInfo.processInfo.arguments
         // -TetherAutoHangup N: an active call is ended from this iPhone after N seconds (tests without a tap).
         if c.state == "active", let i = args.firstIndex(of: "-TetherAutoHangup"), i + 1 < args.count, let n = Double(args[i + 1]),

@@ -4,6 +4,15 @@ import TetherCore
 
 @MainActor
 final class DisplayTests: XCTestCase {
+    #if DEBUG
+    func testAutomatedCallActionsOnlyAcceptTestNumbers() {
+        for digit in 1...9 { XCTAssertTrue(AppModel.isDebugTestNumber("+1000000000\(digit)")) }
+        for other in ["", "+10000000000", "10000000001", "+100000000011", "+10000000001 ", "+15550101"] {
+            XCTAssertFalse(AppModel.isDebugTestNumber(other))
+        }
+    }
+    #endif
+
     func testBatteryStepsAndRecharge() {
         XCTAssertEqual(BatteryAlert.choices, [0, 10, 15, 20, 25, 30, 40, 50])
         for (level, expected) in [(21, nil), (20, 20), (16, 20), (15, 15), (12, 15), (0, 0), (-1, nil)] {
