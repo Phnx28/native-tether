@@ -2,13 +2,18 @@
 
 ## Unreleased
 
+### Call audio
+
+- The SIM phone checks its microphone mute separately for each uplink method. A failed check on one method
+  no longer leaves both microphones live on another. Existing mute settings are kept and checked again.
+
 ### Keypad
 
 - iPhone and Android client: the keypad suggests contacts as you type. A contact is found by its number (any part,
   in any notation: 0912… finds +98 912…) or by its name spelled on the keys, from the start of any word (72 finds
   Sara), with the Persian letters on the keys as on Persian phone keypads (987 finds علی; 2 ب پ ت ث, 3 ا, 4 س ش ص ض,
   5 د ذ ر ز ژ, 6 ج چ ح خ, 7 ن و ه ی, 8 ف ق ک گ ل م, 9 ط ظ ع غ). The best match shows under the number, with the
-  spelled letters highlighted; tap it to take its number. The others are behind "+N". Names spelled from their first
+  spelled letters highlighted; tap it to take its number. Up to 20 more appear under "+N". Names spelled from their first
   word come first, then favourites. The keys never move while you type. (thanks @arefbhrn, #128)
 
 ### Recents
