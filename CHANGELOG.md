@@ -31,6 +31,8 @@
 
 ### Android client
 
+- Link › Network explains how to use Share VPN with a hotspot or Bluetooth tethering (#51).
+
 - Tether Client appears in Android 13's per-app language list (Settings › Apps › Tether Client › Language), with
   English, Persian and Turkish, as the Android app does (#51). No setting of its own in the app. (thanks @amirhesamabdi, #122)
 

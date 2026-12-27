@@ -284,6 +284,13 @@ class MainScreenTest {
 
     // ------------------------------------------------------------------ Link
 
+    @Test fun networkHelpIsAvailableBeforeTheLinkConnects() {
+        tab(R.string.tab_link)
+        tap(a, s(R.string.link_network))
+        tap(a, s(R.string.share_vpn_help))
+        assertTrue(dialogTexts(alert()!!).contains(s(R.string.share_vpn_steps)))
+    }
+
     @Test fun linkPagesOpenAndBackReturnsToTheMenu() {
         tab(R.string.tab_link)
         tap(a, s(R.string.link_network))

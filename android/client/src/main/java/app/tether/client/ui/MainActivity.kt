@@ -1297,6 +1297,10 @@ class MainActivity : Activity() {
 
 
         if (!connected) phone.addView(label(status, R.color.muted, 14f))
+        phone.addView(button(getString(R.string.share_vpn_help), Look.TEXT) {
+            AlertDialog.Builder(this).setTitle(R.string.share_vpn).setMessage(R.string.share_vpn_steps)
+                .setPositiveButton(android.R.string.ok, null).show()
+        })
         return phone
     }
 

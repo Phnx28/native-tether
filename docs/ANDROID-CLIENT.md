@@ -13,6 +13,8 @@ and call history. The SIM phone stays in a bag; you use the other phone.
 
 ## What it does
 
+Open **Link › Network › How to share the VPN** for hotspot PAC settings and Bluetooth Internet access. Bluetooth requires an app with proxy settings.
+
 - **Pairing**: scans the QR code the SIM phone shows (Tether › Pair) with the camera (ZXing), or takes the code
   pasted by hand (`tether1:…`; the QR code holds `tether://pair?c=…` since 1.2, both are read). Same handshake, keys and token as the iPhone (protocol §3).
 - **Link**: scans for the service UUID and also tries the address it last reached the phone at, connects, reads the
