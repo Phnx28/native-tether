@@ -604,7 +604,7 @@ class MainActivity : Activity() {
             ellipsize = android.text.TextUtils.TruncateAt.END
             setOnClickListener { keypadSuggestions.firstOrNull()?.let { takeSuggestion(it) } } }
         keypadMore = chip("", false, null) {
-            val others = keypadSuggestions.drop(1).take(20)
+            val others = keypadSuggestions.drop(1)
             android.widget.PopupMenu(this, keypadMore).apply {
                 others.forEachIndexed { i, s -> menu.add(0, i, i, "${s.name}  ${app.format(s.number)}") }
                 setOnMenuItemClickListener { item -> others.getOrNull(item.itemId)?.let { takeSuggestion(it) }; true }
@@ -660,7 +660,7 @@ class MainActivity : Activity() {
         val n = number.toString()
         keypadNumber.text = if (n.isEmpty()) "" else app.format(n)
         val name = app.state.name(n)
-        keypadSuggestions = if (n.isEmpty() || name != null) emptyList() else keypadIndexFor(app.state.contacts).suggestions(n)
+        keypadSuggestions = if (n.isEmpty() || name != null) emptyList() else keypadIndexFor(app.state.contacts).suggestions(n).take(21)
         val best = keypadSuggestions.firstOrNull()
         keypadWho.text = name ?: best?.let { suggestionText(it) } ?: ""
         keypadWho.isClickable = name == null && best != null

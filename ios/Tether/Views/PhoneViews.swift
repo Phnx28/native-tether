@@ -174,7 +174,7 @@ struct KeypadView: View {
                     .accessibilityIdentifier("keypad.suggestion")
                     if suggestions.count > 1 {
                         Menu {
-                            ForEach(suggestions.dropFirst().prefix(20), id: \.contactId) { s in
+                            ForEach(suggestions.dropFirst(), id: \.contactId) { s in
                                 Button { number = PhoneNumber.digits(s.number) } label: { Text(verbatim: "\(s.name)  \(model.formatted(s.number))") }
                             }
                         } label: {
@@ -250,7 +250,7 @@ struct KeypadView: View {
         .onChangeCompat(of: number) { _ in suggest() }
     }
 
-    private func suggest() { suggestions = number.isEmpty ? [] : model.keypadIndex.suggestions(number) }
+    private func suggest() { suggestions = number.isEmpty ? [] : Array(model.keypadIndex.suggestions(number).prefix(21)) }
 
     /// The contact's name with the letters the keys spelled in the accent colour.
     private func highlighted(_ s: KeypadMatch.Suggestion) -> Text {

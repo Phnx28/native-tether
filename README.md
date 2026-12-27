@@ -100,6 +100,8 @@ other clients and tools on the same link.
 
 ### On a second Android phone
 
+On Android 13 or later, select English, Persian or Turkish in **Settings › Apps › Tether Client › Language**.
+
 The **Android client** (`android/client`, "Tether Client") does the same on another Android phone (Android 10 or
 later): pairing by QR code, calls through Android's own call system (Bluetooth headsets and the car included) with
 audio both ways (optionally in the phone's own Phone app, through a calling account per SIM), the keypad and USSD
