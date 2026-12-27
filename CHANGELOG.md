@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Recents
+
+- Recents on the iPhone, the Android client and the Android phone itself: some calls showed an empty title, also for
+  saved contacts (Android's call log can keep an empty cached name, which was sent and shown as the name, so the
+  contact was never looked up). The iPhone now shows the contact's current name first, as the Android client does. The
+  Android phone no longer sends a blank name, and both clients ignore one from older phone apps, including in Recents
+  already saved, so the number shows after the update without re-pairing. (thanks @arefbhrn, #125)
+
 ### Android client
 
 - Tether Client appears in Android 13's per-app language list (Settings › Apps › Tether Client › Language), with
