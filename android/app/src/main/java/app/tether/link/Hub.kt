@@ -1423,11 +1423,12 @@ class Hub(private val app: TetherApp) : ConnectionListener {
             CallAudioReport.uplinkEvent(u, before)?.let { LinkLog.add(it) }
             // Only the mute's check counts for the mute (the redirect mode's results come with the mic report). The test
             // line says nothing about real calls.
-            if (u.optString("for", "mute") == "mute" && !startedTest && !onlyTestLine()) when (u.optString("state")) {
-                "ok" -> if (u.optBoolean("micMuted") && before?.optString("state") == "checking") remember(LocalMutes.Memory.OK)
-                "muted-locally-fixed" -> remember(LocalMutes.Memory.BREAKS_UPLINK)
+            val route = helper.lastInfo?.optString("inject")?.takeIf { it.isNotBlank() && it != "null" }
+            if (running && route != null && u.optString("for", "mute") == "mute" && !startedTest && !onlyTestLine()) when (u.optString("state")) {
+                "ok" -> if (u.optBoolean("micMuted") && before?.optString("state") == "checking") remember(LocalMutes.Memory.OK, route)
+                "muted-locally-fixed" -> remember(LocalMutes.Memory.BREAKS_UPLINK, route)
                 // VOICE_UPLINK showed the iPhone neither with the mute nor without it: never checked again on this phone.
-                "unverified" -> if (u.optBoolean("blind") && memory() == null) remember(LocalMutes.Memory.UNVERIFIED)
+                "unverified" -> if (u.optBoolean("blind") && memory(route) == null) remember(LocalMutes.Memory.UNVERIFIED, route)
             }
             audioCtl.execute { reconcile() }
         }
