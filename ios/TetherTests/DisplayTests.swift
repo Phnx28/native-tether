@@ -4,6 +4,19 @@ import TetherCore
 
 @MainActor
 final class DisplayTests: XCTestCase {
+    func testBatteryStepsAndRecharge() {
+        XCTAssertEqual(BatteryAlert.choices, [0, 10, 15, 20, 25, 30, 40, 50])
+        for (level, expected) in [(21, nil), (20, 20), (16, 20), (15, 15), (12, 15), (0, 0), (-1, nil)] {
+            XCTAssertEqual(BatteryAlert.step(level: level, charging: false, threshold: 20), expected)
+            XCTAssertNil(BatteryAlert.step(level: level, charging: true, threshold: 20))
+            XCTAssertNil(BatteryAlert.step(level: level, charging: false, threshold: 0))
+        }
+        XCTAssertTrue(BatteryAlert.shouldAlert(step: 20, last: nil))
+        XCTAssertFalse(BatteryAlert.shouldAlert(step: 20, last: 20))
+        XCTAssertFalse(BatteryAlert.shouldAlert(step: 20, last: 15))
+        XCTAssertTrue(BatteryAlert.shouldAlert(step: 15, last: 20))
+    }
+
     var m: AppModel { AppModel.shared }
     override func setUp() async throws { await MainActor.run { AppModel.shared.resetForTests() } }
 

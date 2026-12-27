@@ -458,6 +458,7 @@ final class AppModel {
 
     func pair(_ code: PairingCode) {
         lastError = nil
+        if !Self.runningTests && !Self.demoMode { Notifications.shared.clearBattery() }
         data = Snapshot()
         store.wipe()
         rebuildIndex()
@@ -466,6 +467,7 @@ final class AppModel {
 
     func unpair() {
         link.unpair()
+        if !Self.runningTests && !Self.demoMode { Notifications.shared.clearBattery() }
         data = Snapshot()
         store.wipe()
         rebuildIndex()
@@ -820,6 +822,7 @@ final class AppModel {
                 // Kept in memory; saved with the next real change (a full snapshot write per status was wasted).
                 data.lastStatus = try Control.body(StatusBody.self, from: payload)
                 hasLiveStatus = true
+                if !Self.runningTests && !Self.demoMode, let s = liveStatus { Notifications.shared.updateBattery(s) }
                 extensions.peerCaps(data.lastStatus?.caps)   // absent (older Android builds): no extensions
             case MsgType.smsBatch:
                 let b = try Control.body(SmsBatch.self, from: payload)

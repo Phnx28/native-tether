@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### iPhone
+
+- Link can alert you when the SIM phone’s battery reaches 20% and every five percentage points below it,
+  matching Tether Client. Choose another threshold or turn alerts off in Link (#123).
+
 ### Call audio
 
 - The SIM phone checks its microphone mute separately for each uplink method. A failed check on one method

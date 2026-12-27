@@ -96,6 +96,7 @@ other clients and tools on the same link.
 - **The Android phone on its own** (iPhone away): Tether is a complete phone app there too: a call screen with mute,
   keypad, hold, swap, call waiting, speaker / Bluetooth and the screen dark at the ear, a dial pad with a Call button
   per SIM and recent calls, and missed-call notifications ([USAGE](docs/USAGE.md#the-android-phone-on-its-own)).
+- Low-battery alerts for the SIM phone, adjustable in Link.
 - English and Persian (right to left), and Turkish, in a dark design.
 
 ### On a second Android phone
