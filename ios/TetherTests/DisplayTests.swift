@@ -11,6 +11,15 @@ final class DisplayTests: XCTestCase {
             XCTAssertFalse(AppModel.isDebugTestNumber(other))
         }
     }
+    func testReceiptRequiresAnIsolatedTestThread() {
+        let token = UUID()
+        let marker = "Receipt-" + token.uuidString
+        let test = sms(1, thread: 7, body: marker)
+        XCTAssertEqual(AppModel.testReceiptThread([test], token: token), 7)
+        XCTAssertNil(AppModel.testReceiptThread([test], token: UUID()))
+        XCTAssertNil(AppModel.testReceiptThread([test, sms(2, thread: 7)], token: token))
+        XCTAssertNil(AppModel.testReceiptThread([sms(1, thread: 7, addr: "other", body: marker)], token: token))
+    }
     #endif
 
     func testProfileRenewal() throws {
