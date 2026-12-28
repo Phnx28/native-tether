@@ -99,6 +99,21 @@ The source for SideStore and AltStore (add it once, then install and update from
 https://github.com/amirwmr/tether/releases/latest/download/altstore.json
 ```
 
+**Choosing a method.** For refreshes away from your computer, start with SideStore. If you already
+use AltStore, keep AltServer reachable. For an existing installation, use the same tool, account and
+app identifier. Refresh in place and reopen Cellular to check **Link › Renewal**. On builds after 1.3.9,
+open the app more than a day before expiry and allow notifications for a one-day reminder.
+A reminder cannot sign the app. If the signature expires, refresh with the original tool before trying to delete anything.
+
+**Optional command line for a new installation.** [xtool](https://github.com/xtool-org/xtool)
+can sign and install a prebuilt IPA. Follow its setup and authentication guide on your own computer,
+connect and trust the iPhone, verify the release checksum and run
+`xtool install "/path/to/Cellular.ipa"` using the actual downloaded file name.
+Repeat before expiry. This is a manual route and has not been tested with Cellular on hardware.
+Its [identifier handling](https://github.com/xtool-org/xtool/blob/main/Sources/XKit/Utilities/ProvisioningIdentifiers.swift)
+can give you a separate app without your existing pairing. See the [install command](https://github.com/xtool-org/xtool/blob/main/Sources/XToolSupport/InstallCommand.swift)
+and [Apple account limits](https://developer.apple.com/help/account/basics/about-your-developer-account/).
+
 ### Option A: SideStore (refreshes on the iPhone itself; computer needed once)
 
 1. On a Mac, Windows or Linux computer, install SideStore with its installer, following
