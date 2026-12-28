@@ -585,7 +585,7 @@
     },
     {"id": "keypad-contact-suggestions", "area": "clients", "tests": [
       {"file": "ios/TetherCore/Tests/TetherCoreTests/KeypadMatchTests.swift", "tests": ["KeypadMatchTests"]},
-      {"file": "android/client/src/test/java/app/tether/client/KeypadMatchTest.kt", "tests": ["KeypadMatchTest"]},
+      {"file": "android/core/src/test/java/app/tether/core/KeypadMatchTest.kt", "tests": ["KeypadMatchTest"]},
       {"file": "ios/TetherUITests/PhoneUITests.swift", "tests": ["testKeypadSuggestsAContactSpelledOnTheKeys", "testKeypadSuggestsByNumberWithTheOthersInAMenu", "testKeypadSuggestsAPersianNameSpelledOnTheKeys"]},
       {"file": "android/client/src/test/java/app/tether/client/screens/MainScreenTest.kt", "tests": ["theKeypadSuggestsAContactSpelledOnTheKeys", "theKeypadSuggestsByNumberWithTheOthersInAMenu", "theKeypadSuggestsAPersianNameSpelledOnTheKeys"]}
     ]}
