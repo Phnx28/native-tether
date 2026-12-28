@@ -361,4 +361,10 @@
     <string name="swipe_answer">برای پاسخ بکشید</string>
     <string name="decline_text">رد تماس با پیام</string>
     <string name="network_ringing">در حال زنگ خوردن…</string>
+    <string name="dialer_details">جزئیات تماس</string>
+    <string name="dialer_message">پیام</string>
+    <string name="dialer_add">افزودن مخاطب</string>
+    <string name="dialer_today">امروز</string>
+    <string name="dialer_search_calls">جستجوی نام یا شماره</string>
+    <string name="dialer_no_calls">تماس مطابقی یافت نشد</string>
 </resources>

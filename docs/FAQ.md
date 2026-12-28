@@ -145,3 +145,8 @@ message text, e-mail, addresses and keys are removed; check the file before post
 Tether automatically uses the system block list when accessible and syncs its own blocks and mutes.
 Private spam classifications, archives, per-chat notification preferences and RCS history from other
 apps are unavailable. A number blocked before SMS delivery may have no stored messages to import.
+
+### Where is the Android keypad?
+
+Open Keypad and recent calls and tap the floating keypad button. Back returns to Recents.
+Hold Delete to clear the entire number.

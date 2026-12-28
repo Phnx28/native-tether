@@ -344,3 +344,6 @@ but an alert remains, Android 11+ users can opt into **Clear read SMS alerts** i
 Only a matching sender, timestamp and message in the default SMS app qualify. Group summaries, hidden
 content, ambiguous matches and threads with newer unread messages are left alone. Google Messages
 can keep its own state. Notification access does not grant write access to its private database.
+
+If the audio helper runs over USB but Samsung refuses the wireless debugging certificate, keep Wi-Fi on and
+use Tether › Help › Pair Wireless debugging again. Enter the code in Tether’s pairing notification.

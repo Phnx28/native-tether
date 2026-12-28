@@ -361,4 +361,10 @@
     <string name="swipe_answer">Slide to answer</string>
     <string name="decline_text">Decline with a message</string>
     <string name="network_ringing">Ringing…</string>
+    <string name="dialer_details">Call details</string>
+    <string name="dialer_message">Message</string>
+    <string name="dialer_add">Add contact</string>
+    <string name="dialer_today">Today</string>
+    <string name="dialer_search_calls">Search name or number</string>
+    <string name="dialer_no_calls">No matching calls</string>
 </resources>

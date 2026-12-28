@@ -368,4 +368,6 @@
     <string name="swipe_answer">برای پاسخ بکشید</string>
     <string name="decline_text">رد تماس با پیام</string>
     <string name="network_ringing">در حال زنگ خوردن…</string>
+    <string name="recent_all">همه</string>
+    <string name="recent_empty">تماس مطابقی یافت نشد</string>
 </resources>

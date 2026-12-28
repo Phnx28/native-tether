@@ -173,9 +173,11 @@ a phone app does:
 - **Locked phone**: an incoming call opens the call screen over the lock screen; Answer in the call notification
   does too, Decline and End there act without opening anything. On Android 14 and later, the app's setup asks
   for full-screen notifications when Android has not allowed them.
-- **Dial pad and recent calls**: **Keypad and recent calls** at the top of the app, or any `tel:` link or other app's
-  "dial" button, opens Tether's dial pad, with one **Call** button per SIM on a dual-SIM phone. Tap a recent call to
-  put its number in the field; a long press on 1 calls voicemail, on 0 types +. A number Telecom asks a SIM for (a
+- **Keypad and recent calls** opens full-screen history. Search by name or number, filter by direction,
+  or open the arrow for a number’s history, message, copy and contact actions. Tap a row to prefill the
+  keypad. The floating keypad button, a `tel:` link or a dial request opens the keypad with a button
+  for each SIM. Back or dragging down on the handle hides the keypad and keeps the digits. Hold 1
+  for voicemail or 0 for +. A number Telecom asks a SIM for (a
   call dialed in another app with "ask every time") shows the SIMs on the call screen.
 - **Carrier codes** (`*123#`) typed in Tether's dial pad are sent to the carrier and its answer is shown there. Codes
   typed in the phone maker's own dialer are left to the phone's own telephony, which shows their answer itself;

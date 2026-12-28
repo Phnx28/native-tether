@@ -352,4 +352,10 @@
     <string name="swipe_answer">Yanıtlamak için kaydırın</string>
     <string name="decline_text">Mesajla reddet</string>
     <string name="network_ringing">Çalıyor…</string>
+    <string name="dialer_details">Arama ayrıntıları</string>
+    <string name="dialer_message">Mesaj</string>
+    <string name="dialer_add">Kişi ekle</string>
+    <string name="dialer_today">Bugün</string>
+    <string name="dialer_search_calls">Ad veya numara ara</string>
+    <string name="dialer_no_calls">Eşleşen arama yok</string>
 </resources>

@@ -365,4 +365,6 @@
     <string name="swipe_answer">Yanıtlamak için kaydırın</string>
     <string name="decline_text">Mesajla reddet</string>
     <string name="network_ringing">Çalıyor…</string>
+    <string name="recent_all">Tümü</string>
+    <string name="recent_empty">Eşleşen arama yok</string>
 </resources>

@@ -27,7 +27,6 @@ import android.view.View
 import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.FrameLayout
-import android.widget.GridLayout
 import android.widget.LinearLayout
 import android.widget.ListView
 import android.widget.ScrollView
@@ -227,6 +226,12 @@ class MainActivity : Activity() {
             if (hint != null || extra != null) {
                 val top = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; isBaselineAligned = false; gravity = Gravity.CENTER_VERTICAL }
                 if (hint != null) top.addView(EditText(this).apply {
+                    if (tab == TAB_RECENTS) {
+                        background = round(R.color.surface, 28); setPadding(dp(18), 0, dp(16), 0)
+                        minHeight = dp(50); textSize = 16f
+                        setCompoundDrawablesRelative(icon(android.R.drawable.ic_menu_search, R.color.muted, 20), null, null, null)
+                        compoundDrawablePadding = dp(12)
+                    }
                     this.hint = hint; setText(query); setSingleLine(); setTextColor(col(R.color.text)); setHintTextColor(col(R.color.muted))
                     addTextChangedListener(object : TextWatcher {
                         override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
@@ -272,9 +277,32 @@ class MainActivity : Activity() {
      * from the same number), the SIM and how long the call took, and the time. While the list scrolls, a bubble at the
      * top names the day being scrolled through, and fades a moment after it stops.
      */
+    private var callFilter = 0
+    private var expandedRecent: Long? = null
+    private var keypadShortcut: View? = null
+
+    private fun callFilters(): View {
+        val strip = LinearLayout(this).apply { setPadding(0, dp(8), 0, dp(6)) }
+        for ((type, label) in listOf(0 to R.string.recent_all, 3 to R.string.call_missed, 1 to R.string.call_in,
+            2 to R.string.call_out, 6 to R.string.call_blocked)) {
+            strip.addView(chip(getString(label), type == callFilter, null) {
+                callFilter = type
+                expandedRecent = null
+                picked = null
+                listTab = -1
+                render()
+            })
+        }
+        return android.widget.HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false; addView(strip)
+            post { val active = (0 until strip.childCount).map { strip.getChildAt(it) }.firstOrNull { it.isSelected }
+                if (active != null) scrollTo(active.left - (width - active.width) / 2, 0) }
+        }
+    }
+
     private fun recents() {
         val s = app.state
-        val calls = s.recents.filter { Search.matches(query, listOfNotNull(it.name, s.name(it.num)), listOf(it.num)) }
+        val calls = s.recents.filter { (callFilter == 0 || it.type == callFilter) && Search.matches(query, listOfNotNull(it.name, s.name(it.num)), listOf(it.num)) }
         val items = RecentsLayout.build(calls, ::dayStart)
         val clear = iconButton(R.drawable.ic_delete_sweep, getString(R.string.clear_all), R.color.accent) {
             AlertDialog.Builder(this).setMessage(R.string.clear_recents_confirm)
@@ -289,14 +317,32 @@ class MainActivity : Activity() {
                 }
                 is RecentsLayout.Item.Line -> recentLine(item)
             }
-        }, onLong = { pos ->
+        }, below = if (listTab == tab) null else callFilters(), onLong = { pos ->
             // A long press starts picking calls (as phones' own call logs do); the one-call menu is on the bar (⋮).
             val line = items[pos] as? RecentsLayout.Item.Line
             if (picked == null && line != null) { picked = LinkedHashSet(); togglePick(items, pos) } else togglePick(items, pos)
         }) { pos ->
             if (picked != null) togglePick(items, pos)
-            else (items[pos] as? RecentsLayout.Item.Line)?.newest?.let { c -> if (c.sub == null || app.state.sims.none { it.sub == c.sub } || linePrefs.all.isNotEmpty() || availableLines().any { it.handle != null }) callChoosingSim(c.num) else app.dial(c.num, c.sub) }
+            else (items[pos] as? RecentsLayout.Item.Line)?.newest?.let { c ->
+                expandedRecent = if (expandedRecent == c.id) null else c.id
+                render()
+            }
         }
+        val frame = listFrame ?: return
+        keypadShortcut?.let { frame.removeView(it) }
+        list?.apply { clipToPadding = false; setPadding(0,0,0,dp(88)) }
+        if (picked == null) {
+            keypadShortcut = fab(R.drawable.ic_dialpad, getString(R.string.tab_keypad), sizeDp = 60) { select(TAB_KEYPAD) }.apply {
+                elevation = dp(6).toFloat(); background = pressable(col(R.color.accent), R.color.background, 19f)
+                frame.addView(this, FrameLayout.LayoutParams(dp(60),dp(60),Gravity.END or Gravity.BOTTOM).apply {
+                    marginEnd = dp(8); bottomMargin = dp(12)
+                })
+            }
+        }
+        frame.findViewWithTag<View>("recent.empty")?.let { frame.removeView(it) }
+        if (items.isEmpty()) frame.addView(label(getString(R.string.recent_empty), R.color.muted, 16f).apply {
+            tag = "recent.empty"
+        }, FrameLayout.LayoutParams(-2,-2,Gravity.CENTER))
         list?.selector = android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT)   // the lines ripple themselves
         dateBubble(items)
         selectionBar(items)
@@ -431,7 +477,7 @@ class MainActivity : Activity() {
                 addView(View(context).apply { setBackgroundColor(col(R.color.background)) }, LinearLayout.LayoutParams(-1, dp(1)).apply { marginStart = dp(48) })
             addView(LinearLayout(context).apply {
                 orientation = LinearLayout.HORIZONTAL; isBaselineAligned = false; gravity = Gravity.CENTER_VERTICAL
-                setPadding(dp(14), dp(10), dp(16), dp(10)); minimumHeight = dp(62)
+                setPadding(dp(12), dp(10), dp(4), dp(10)); minimumHeight = dp(72)
                 if (picking) addView(android.widget.ImageView(context).apply {
                     // A check mark in a filled circle when picked, an empty ring when not.
                     background = GradientDrawable().apply {
@@ -441,7 +487,7 @@ class MainActivity : Activity() {
                     if (isPicked) setImageDrawable(icon(R.drawable.ic_check, R.color.background, 16))
                     scaleType = android.widget.ImageView.ScaleType.CENTER
                 }, LinearLayout.LayoutParams(dp(22), dp(22)).apply { marginEnd = dp(12) })
-                else addView(android.widget.ImageView(context).apply { setImageDrawable(icon(iconId, iconColor, 20)) }, LinearLayout.LayoutParams(dp(20), dp(20)).apply { marginEnd = dp(14) })
+                else addView(avatar(who, s.photo(c.num), 42))
                 val texts = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
                 texts.addView(label(android.text.SpannableStringBuilder(who).apply {
                     if (item.calls.size > 1) {
@@ -452,14 +498,33 @@ class MainActivity : Activity() {
                 texts.addView(LinearLayout(context).apply {
                     orientation = LinearLayout.HORIZONTAL; isBaselineAligned = false; gravity = Gravity.CENTER_VERTICAL
                     setPadding(0, dp(3), 0, 0)
+                    addView(android.widget.ImageView(context).apply { setImageDrawable(icon(iconId, iconColor, 15)) },
+                        LinearLayout.LayoutParams(dp(16),dp(16)).apply { marginEnd = dp(4) })
                     sim?.let { addView(label(it, R.color.muted, 11f).apply {
+                        maxWidth = dp(74); setSingleLine(); ellipsize = android.text.TextUtils.TruncateAt.END
                         setPadding(dp(5), 0, dp(5), 0); background = GradientDrawable().apply { cornerRadius = dp(6).toFloat(); setStroke(dp(1), col(R.color.muted)); alpha = 120 }
                     }, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dp(6) }) }
                     addView(label(duration ?: kind, R.color.muted, 13f).apply { setPadding(0, 0, 0, 0); if (duration != null) textDirection = View.TEXT_DIRECTION_LTR })
                 })
                 addView(texts, LinearLayout.LayoutParams(0, -2, 1f))
                 addView(label(time, if (missed) R.color.bad else R.color.muted, 14f).apply { setPadding(dp(8), 0, 0, 0); textDirection = View.TEXT_DIRECTION_LTR })
+                if (!picking && c.num.isNotBlank()) addView(iconButton(R.drawable.ic_call, getString(R.string.call_number, who), R.color.accent) {
+                    if (c.sub == null || s.sims.none { it.sub == c.sub } || linePrefs.all.isNotEmpty() || availableLines().any { it.handle != null }) callChoosingSim(c.num)
+                    else app.dial(c.num, c.sub)
+                }.apply { isFocusable = false })
             })
+            if (!picking && expandedRecent == c.id && c.num.isNotBlank()) {
+                addView(label(app.format(c.num), R.color.muted, 14f).apply { setPadding(dp(16),dp(2),dp(16),dp(4)) })
+                addView(row(
+                    iconButton(R.drawable.ic_chat, getString(R.string.message)) { openThread(c.num) },
+                    iconButton(R.drawable.ic_dialpad, getString(R.string.tab_keypad)) {
+                        number = StringBuilder(dialable(c.num)); select(TAB_KEYPAD)
+                    },
+                    iconButton(R.drawable.ic_copy, getString(R.string.copy_number)) { copy(c.num) },
+                    iconButton(R.drawable.ic_more_vert, getString(R.string.more_options)) { recentMenu(c) },
+                    gravity = Gravity.CENTER
+                ).apply { descendantFocusability = android.view.ViewGroup.FOCUS_BLOCK_DESCENDANTS })
+            }
             // TalkBack: one sentence for the line.
             isSelected = isPicked
             contentDescription = listOfNotNull(if (isPicked) getString(R.string.recents_selected, item.calls.size) else null, who, kind, item.calls.size.takeIf { it > 1 }?.toString(), sim, duration, time).joinToString(", ")
@@ -590,7 +655,7 @@ class MainActivity : Activity() {
     }
 
     private fun buildKeypad(): View {
-        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL; setPadding(dp(24), dp(8), dp(24), dp(16)) }
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL; setPadding(dp(14), dp(8), dp(14), dp(16)) }
         // The number, centred, with backspace at its end (a spacer of the same width keeps it centred).
         keypadNumber = label("", size = 32f).apply { gravity = Gravity.CENTER; textAlignment = View.TEXT_ALIGNMENT_CENTER; maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.START
             textDirection = View.TEXT_DIRECTION_LTR }
@@ -612,14 +677,18 @@ class MainActivity : Activity() {
         }.apply { (layoutParams as LinearLayout.LayoutParams).marginEnd = 0; (layoutParams as LinearLayout.LayoutParams).marginStart = dp(8) }
         box.addView(row(keypadWho.apply { layoutParams = LinearLayout.LayoutParams(-2, -2) }, keypadMore,
             gravity = Gravity.CENTER), LinearLayout.LayoutParams(-1, dp(40)))
-        val grid = GridLayout(this).apply { columnCount = 3; layoutDirection = View.LAYOUT_DIRECTION_LTR }
         val keys = listOf("1" to "", "2" to "ABC", "3" to "DEF", "4" to "GHI", "5" to "JKL", "6" to "MNO", "7" to "PQRS", "8" to "TUV", "9" to "WXYZ", "*" to "", "0" to "+", "#" to "")
-        for ((k, sub) in keys) {
-            grid.addView(dialKey(k, sub, onLong = if (k == "0") ({ number.append("+"); updateKeypad() }) else null) { number.append(k); updateKeypad() },
-                GridLayout.LayoutParams().apply { width = dp(76); height = dp(76); setMargins(dp(10), dp(6), dp(10), dp(6)) })
+        val keyHeight = if (resources.configuration.screenHeightDp < 690) 54 else 66
+        for (line in keys.chunked(3)) {
+            val strip = LinearLayout(this).apply { layoutDirection = View.LAYOUT_DIRECTION_LTR }
+            for ((k, sub) in line) {
+                val key = dialKey(k, sub, sizeDp = if (keyHeight == 54) 64 else 78,
+                    onLong = if (k == "0") ({ number.append("+"); updateKeypad() }) else null) { number.append(k); updateKeypad() }
+                key.background = pressable(col(R.color.surface), R.color.accent, 36f)
+                strip.addView(key, LinearLayout.LayoutParams(0,dp(keyHeight),1f).apply { setMargins(dp(4),dp(3),dp(4),dp(3)) })
+            }
+            box.addView(strip, LinearLayout.LayoutParams(-1,-2))
         }
-        // Its own width, so the column centres it: a full-width GridLayout keeps its keys at the left (#29).
-        box.addView(grid, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(8) })
         keypadCalls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; isBaselineAligned = false; gravity = Gravity.CENTER }
         box.addView(keypadCalls, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
         // Under the call buttons: carrier codes (USSD) on the Android phone's SIM, and adding the number to contacts.
@@ -627,7 +696,8 @@ class MainActivity : Activity() {
         keypadAdd = button(getString(R.string.add_contact), Look.TEXT, iconId = R.drawable.ic_person_add) { editContact(null, number.toString()) }
         box.addView(keypadUssd, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(8) })
         box.addView(keypadAdd, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(4) })
-        return ScrollView(this).apply { addView(box) }
+        box.gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+        return ScrollView(this).apply { isFillViewport = true; addView(box) }
     }
 
     /** A suggested contact's name, the letters the keys spelled in the accent colour, then its number. */
@@ -656,6 +726,8 @@ class MainActivity : Activity() {
             .putExtra(UssdActivity.EXTRA_SEND, UssdCodes.valid(code)))
     }
 
+    private fun lineButtonParams() = LinearLayout.LayoutParams(0,dp(56),1f).apply { setMargins(dp(4),0,dp(4),0) }
+
     private fun updateKeypad() {
         val n = number.toString()
         keypadNumber.text = if (n.isEmpty()) "" else app.format(n)
@@ -678,22 +750,22 @@ class MainActivity : Activity() {
         keypadCalls.removeAllViews()
         val sims = app.state.sims
         if (!code && (availableLines().any { it.handle != null } || linePrefs.all.isNotEmpty())) {
-            keypadCalls.addView(roundAction(R.drawable.ic_call, getString(R.string.call), R.color.ok) {
+            keypadCalls.addView(button(getString(R.string.call), iconId = R.drawable.ic_call) {
                 if (n.isNotBlank()) pickLine(n)
-            })
+            }, lineButtonParams())
             keypadCalls.addView(button(getString(R.string.choose_line), Look.TONAL) {
                 if (n.isNotBlank()) pickLine(n, force = true)
-            })
+            }, lineButtonParams())
             return
         }
         val targets = if (sims.size > 1) sims.map { it.name.ifEmpty { getString(R.string.sim_n, it.slot + 1) } to it.sub }
             else listOf(getString(R.string.call) to app.state.defaultSub)
-        for ((label, sub) in targets) keypadCalls.addView(roundAction(R.drawable.ic_call, label, R.color.ok) {
-            if (number.isEmpty()) return@roundAction
+        for ((label, sub) in targets) keypadCalls.addView(button(label, iconId = R.drawable.ic_call) {
+            if (number.isEmpty()) return@button
             // A carrier code (*123#) on a call button: sent as USSD on that SIM, like a phone's own dialer does.
-            if (UssdCodes.valid(number.toString()) && app.state.canUssd) { openUssd(number.toString(), sub); number.clear(); updateKeypad(); return@roundAction }
+            if (UssdCodes.valid(number.toString()) && app.state.canUssd) { openUssd(number.toString(), sub); number.clear(); updateKeypad(); return@button }
             app.dial(number.toString(), sub); number.clear(); updateKeypad()
-        }.apply { getChildAt(0).isEnabled = n.isNotEmpty() }, LinearLayout.LayoutParams(dp(112), -2))
+        }.apply { contentDescription = label; isEnabled = n.isNotEmpty() }, lineButtonParams())
     }
 
     // ------------------------------------------------------------------ Messages

@@ -266,7 +266,8 @@ ui_dialer() {
     [[ -n $sz ]] && adb shell input swipe $((w / 2)) $((h * 3 / 10)) $((w / 2)) $((h * 8 / 10)) 300
   done
   if (( ! ok )); then check "$name" 0 "(no Keypad and recent calls button$(dark_note))"
-  elif seen 5 0=text:0 1=text:1 2=text:2 3=text:3 4=text:4 5=text:5 6=text:6 7=text:7 8=text:8 9=text:9; then
+  elif seen 5 keypad=str:call_keypad && tap --pkg $APP str:call_keypad &&
+       seen 5 0=text:0 1=text:1 2=text:2 3=text:3 4=text:4 5=text:5 6=text:6 7=text:7 8=text:8 9=text:9; then
     sims=$(aui count "$ui_dir/ui.xml" --pkg $APP fmt:dial_on_sim); rows_n=$(aui rows "$ui_dir/ui.xml")
     if (( sims > 0 )); then check "$name" 1 "(digits 0-9, $sims \"Call ·\" SIM buttons, $rows_n recent-call rows on screen)"
     elif (( $(aui count "$ui_dir/ui.xml" --pkg $APP str:dial) > 0 )); then

@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Tether opens full-screen Recents with a collapsible keypad, caller details, name and number search and call filters. Tether Client expands a row before calling and adds a keypad shortcut.
+- The Mac installer can reuse a valid cached profile when Apple sign-in fails. This keeps the original expiration date.
+
 - Tether adds searchable contacts, favourites, keypad matching, grouped history and a missed-call filter. Both Android apps add swipe to answer. Android offers text replies when Telecom supports them.
 - Tether Client offers the default phone role, local and linked SIM selection and remembered lines by number. External call requests open the keypad for confirmation.
 - Both clients can mark the latest incoming SMS unread and filter blocked or muted conversations. Android 11+ can optionally clear a matching SMS notification after a verified read.

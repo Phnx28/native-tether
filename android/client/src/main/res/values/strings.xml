@@ -370,4 +370,6 @@
     <string name="swipe_answer">Slide to answer</string>
     <string name="decline_text">Decline with a message</string>
     <string name="network_ringing">Ringing…</string>
+    <string name="recent_all">All</string>
+    <string name="recent_empty">No matching calls</string>
 </resources>
