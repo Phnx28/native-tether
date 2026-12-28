@@ -81,6 +81,15 @@ class PhoneMainScreenTest {
 
     // ------------------------------------------------------------------ Setup steps
 
+    @Test fun revokedWirelessPairingNoLongerLooksReady() {
+        PhoneFixture.grant(Manifest.permission.WRITE_SECURE_SETTINGS)
+        app.prefs.edit().putBoolean("adb_paired", true).putBoolean(Adb.PREF_PAIRING_REJECTED, true).apply()
+        val help = PhoneFixture.open(HelpActivity::class.java).get()
+        assertTrue(has(help, s(R.string.ui_not_set_up)))
+        assertFalse(has(help, s(R.string.ui_pair_again)))
+        assertTrue(app.prefs.getBoolean("adb_paired", false))
+    }
+
     @Test fun setupStartsWithPermissionsAndRequestsThem() {
         assertTrue(texts(a).toString(), has(a, s(R.string.ui_step_perms_title)))
         assertTrue(texts(a).toString(), has(a, s(R.string.ui_later)))

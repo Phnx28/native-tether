@@ -105,3 +105,5 @@ On Android 11 or later, Tether settings offers **Clear read SMS alerts**. This o
 exposes notifications from all apps. Leave it off if you only want read status synchronized.
 In Tether Client the default phone role is optional. Grant phone permissions for local lines and
 use **Choose line** on the keypad to change a number’s preference.
+
+Pair Wireless debugging on the SIM phone itself. Enter the code in Tether’s notification on that phone. A pairing with a computer only authorizes the computer. After a rejection, open Help and use Pair or Pair again next to Wireless debugging.

@@ -150,3 +150,7 @@ apps are unavailable. A number blocked before SMS delivery may have no stored me
 
 Open Keypad and recent calls and tap the floating keypad button. Back returns to Recents.
 Hold Delete to clear the entire number.
+
+### Why does USB work while Wireless debugging requires pairing?
+
+The computer and Tether have separate authorizations. Use the Wireless debugging row in Help to pair Tether itself. If Android rejects that pairing, Help stops showing it as ready.

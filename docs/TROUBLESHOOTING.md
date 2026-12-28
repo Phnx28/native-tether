@@ -346,4 +346,4 @@ content, ambiguous matches and threads with newer unread messages are left alone
 can keep its own state. Notification access does not grant write access to its private database.
 
 If the audio helper runs over USB but Samsung refuses the wireless debugging certificate, keep Wi-Fi on and
-use Tether › Help › Wireless debugging › Pair again. Enter the code in Tether’s pairing notification.
+use Tether › Help › Wireless debugging › Pair or Pair again. Enter the code in Tether’s pairing notification.
