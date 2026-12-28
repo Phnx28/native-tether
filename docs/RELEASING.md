@@ -95,3 +95,5 @@ are signed with the project's release key, certificate SHA-256
 Keep the published IPA unsigned. Check the release checksum and the SideStore source. Test renewal
 over an installation with the same identifier and confirm the new expiry after foregrounding.
 The optional xtool path in the install guide is for manual installation and has no CI credentials.
+
+The local Mac installer can reuse a valid profile offline. This path is separate from the unsigned IPA release.

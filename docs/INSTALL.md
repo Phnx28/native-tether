@@ -205,3 +205,6 @@ slower than the hotspot. **Share VPN** lets the iPhone use the Android phone's V
 When reporting a problem, attach a problem report from each app (Tether › Help and diagnostics › Send a problem report on the Android
 phone, Link › Send a problem report on the iPhone), or the phone models, Android and iOS versions and the Link logs of both sides
 ([what to include](TROUBLESHOOTING.md#what-to-include-in-a-report)).
+
+For a local Xcode build, a successful offline reinstall using an existing profile preserves its
+expiry. Check the days left before relying on the app away from your computer.
