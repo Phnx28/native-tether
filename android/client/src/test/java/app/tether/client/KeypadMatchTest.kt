@@ -1,7 +1,7 @@
 package app.tether.client
 
-import app.tether.client.model.KeypadMatch
-import app.tether.client.model.KeypadMatch.Kind
+import app.tether.core.KeypadMatch
+import app.tether.core.KeypadMatch.Kind
 import app.tether.core.Contact
 import app.tether.core.Phone
 import org.junit.Assert.assertEquals

@@ -39,7 +39,7 @@ import app.tether.client.link.BleCentral
 import app.tether.client.link.LinkService
 import app.tether.client.model.ChatCategory
 import app.tether.client.model.Conversation
-import app.tether.client.model.KeypadMatch
+import app.tether.core.KeypadMatch
 import app.tether.client.model.RecentsLayout
 import app.tether.client.model.incoming
 import app.tether.client.model.Search
@@ -295,7 +295,7 @@ class MainActivity : Activity() {
             if (picked == null && line != null) { picked = LinkedHashSet(); togglePick(items, pos) } else togglePick(items, pos)
         }) { pos ->
             if (picked != null) togglePick(items, pos)
-            else (items[pos] as? RecentsLayout.Item.Line)?.newest?.let { c -> c.sub?.let { app.dial(c.num, it) } ?: callChoosingSim(c.num) }
+            else (items[pos] as? RecentsLayout.Item.Line)?.newest?.let { c -> if (c.sub == null || app.state.sims.none { it.sub == c.sub } || linePrefs.all.isNotEmpty() || availableLines().any { it.handle != null }) callChoosingSim(c.num) else app.dial(c.num, c.sub) }
         }
         list?.selector = android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT)   // the lines ripple themselves
         dateBubble(items)
@@ -513,7 +513,7 @@ class MainActivity : Activity() {
             getString(if (blocked) R.string.unblock else R.string.block))
         AlertDialog.Builder(this).setTitle(s.name(c.num) ?: app.format(c.num)).setItems(opts.toTypedArray()) { _, w ->
             when (w) {
-                0 -> c.sub?.let { app.dial(c.num, it) } ?: callChoosingSim(c.num)
+                0 -> if (c.sub == null || app.state.sims.none { it.sub == c.sub } || linePrefs.all.isNotEmpty() || availableLines().any { it.handle != null }) callChoosingSim(c.num) else app.dial(c.num, c.sub)
                 1 -> openThread(c.num)
                 2 -> copy(c.num)
                 3 -> s.deleteRecents(listOf(c.id))
@@ -677,6 +677,15 @@ class MainActivity : Activity() {
         // One green call button, or one per SIM labelled with its name.
         keypadCalls.removeAllViews()
         val sims = app.state.sims
+        if (!code && (availableLines().any { it.handle != null } || linePrefs.all.isNotEmpty())) {
+            keypadCalls.addView(roundAction(R.drawable.ic_call, getString(R.string.call), R.color.ok) {
+                if (n.isNotBlank()) pickLine(n)
+            })
+            keypadCalls.addView(button(getString(R.string.choose_line), Look.TONAL) {
+                if (n.isNotBlank()) pickLine(n, force = true)
+            })
+            return
+        }
         val targets = if (sims.size > 1) sims.map { it.name.ifEmpty { getString(R.string.sim_n, it.slot + 1) } to it.sub }
             else listOf(getString(R.string.call) to app.state.defaultSub)
         for ((label, sub) in targets) keypadCalls.addView(roundAction(R.drawable.ic_call, label, R.color.ok) {
@@ -697,8 +706,11 @@ class MainActivity : Activity() {
         val cats = all.associate { c -> c.thread to sort.categories(c.thread, c.address, s.name(c.address) != null) {
             byThread[c.thread].orEmpty().filter { it.incoming }.sortedByDescending { it.date }.map { it.body } } }
         // A chip deleted or hidden meanwhile: back to All.
-        if (chatFilter != CHIP_ALL && (chatFilter !in sort.chips() || sort.hidden.any { "c:${it.name}" == chatFilter })) chatFilter = CHIP_ALL
+        if (chatFilter !in setOf(CHIP_ALL, "blocked", "muted") && (chatFilter !in sort.chips() || sort.hidden.any { "c:${it.name}" == chatFilter })) chatFilter = CHIP_ALL
         fun inChip(c: Conversation, key: String): Boolean = when {
+            key == "blocked" -> s.isBlocked(c.address)
+            s.isBlocked(c.address) -> false
+            key == "muted" -> s.isMuted(c.thread)
             key == CHIP_ALL -> true
             key.startsWith("c:") -> cats[c.thread].orEmpty().any { it.name == key.substring(2) }
             else -> sort.folders.firstOrNull { "f:${it.id}" == key }?.has(c.thread, s.name(c.address) != null, c.unread) == true
@@ -713,13 +725,15 @@ class MainActivity : Activity() {
         fun chipFor(key: String, name: String, shown: Boolean) {
             if (!shown && chatFilter != key) return
             val unread = all.filter { inChip(it, key) }.sumOf { it.unread }
-            val v = chip(if (unread > 0) "$name  $unread" else name, chatFilter == key, { chipMenu(key) }) {
+            val v = chip(if (unread > 0) "$name  $unread" else name, chatFilter == key, { if (key != "muted" && key != "blocked") chipMenu(key) }) {
                 if (chatFilter != key) { chatFilter = key; list?.setSelection(0); render() } }
             chips.addView(v)
             // The chip shown stays in view (a folder at the row's far end, or the start of an RTL row).
             if (chatFilter == key) v.post { v.requestRectangleOnScreen(android.graphics.Rect(0, 0, v.width, v.height), true) }
         }
         chipFor(CHIP_ALL, getString(R.string.chats_all), true)
+        chipFor("muted", getString(R.string.folder_muted_sms), all.any { inChip(it, "muted") })
+        chipFor("blocked", getString(R.string.folder_blocked_sms), all.any { inChip(it, "blocked") })
         // The user's order; a hidden category is left out, an empty one too (until a chat is in it).
         for (key in sort.chips()) {
             if (key.startsWith("c:")) {
@@ -904,7 +918,9 @@ class MainActivity : Activity() {
             setPadding(dp(4), dp(4), dp(4), dp(4)); background = bar()
             listOfNotNull(
                 one?.let { c -> chatAction(R.drawable.ic_call, getString(R.string.call)) { callChoosingSim(c.address, rememberedFor = c.address); done() } },
-                chatAction(R.drawable.ic_mark_read, getString(R.string.action_read)) { picked.forEach { s.markRead(it.thread) }; done() },
+                if (picked.isNotEmpty() && picked.all { it.unread == 0 && !s.isBlocked(it.address) })
+                    chatAction(R.drawable.ic_mark_read, getString(R.string.mark_unread)) { picked.forEach { s.markUnread(it.thread) }; done() }
+                else chatAction(R.drawable.ic_mark_read, getString(R.string.action_read)) { picked.forEach { s.markRead(it.thread) }; done() },
                 chatAction(if (muted) R.drawable.ic_notifications else R.drawable.ic_notifications_off, getString(if (muted) R.string.unmute else R.string.mute)) {
                     picked.forEach { s.setMuted(it.thread, !muted) }; done() },
                 chatAction(R.drawable.ic_folder, getString(R.string.move)) { moveChats(picked) },
@@ -1187,6 +1203,7 @@ class MainActivity : Activity() {
             else -> R.string.first_call_helper_running
         }
         addView(label(getString(R.string.first_call_setup), bold = true))
+        defaultPhoneButton()?.let { addView(it) }
         addView(label(getString(readiness), R.color.muted, 14f))
         addView(label(getString(R.string.first_call_ring_instructions), size = 15f).apply {
             setPadding(0, dp(12), 0, dp(8))
@@ -1347,7 +1364,13 @@ class MainActivity : Activity() {
     private fun callsCard(): View {
         val c = card()
         c.addView(label(upper(getString(R.string.calls_title)), R.color.accent, 12f, bold = true))
-        callSimRow()?.let { c.addView(it) }
+        defaultPhoneButton()?.let { c.addView(it) }
+        if (!app.telecom.hasPhonePermissions()) {
+            c.addView(button(getString(R.string.allow_phone_calls), Look.TONAL) { requestPermissions(app.telecom.phonePermissions, 2) })
+        }
+        if (availableLines().any { it.handle != null } || linePrefs.contains("default")) {
+            c.addView(button(getString(R.string.default_line), Look.TONAL) { pickLine("", configure = true) })
+        } else callSimRow()?.let { c.addView(it) }
         val t = app.telecom
         c.addView(Switch(this).apply {
             text = getString(R.string.use_phone_app); textSize = 16f; setTextColor(col(R.color.text)); isChecked = t.usePhoneApp

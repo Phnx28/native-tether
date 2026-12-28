@@ -24,6 +24,9 @@ import android.widget.Toast
 import app.tether.R
 import app.tether.TetherApp
 import app.tether.core.CallEntry
+import app.tether.core.Contact
+import app.tether.core.ContactSearch
+import app.tether.core.KeypadMatch
 import app.tether.data.Ussd
 import app.tether.data.UssdCode
 import app.tether.telecom.CallRegistry
@@ -39,6 +42,13 @@ class DialerActivity : Activity() {
     private lateinit var app: TetherApp
     private lateinit var number: EditText
     private lateinit var recents: LinearLayout
+    private var contacts = emptyList<Contact>()
+    private var index = KeypadMatch.Index(emptyList())
+    private lateinit var matches: LinearLayout
+    private var missedOnly = false
+    private var recentRows = emptyList<CallEntry>()
+    private var recentNames = emptyList<String?>()
+    private var generation = 0
     private val main = Handler(Looper.getMainLooper())
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -60,6 +70,13 @@ class DialerActivity : Activity() {
             setOnLongClickListener { number.setText(""); true }
         })
         root.addView(field, LinearLayout.LayoutParams(-1, -2))
+        matches = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        root.addView(matches, LinearLayout.LayoutParams(-1, -2))
+        number.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+            override fun afterTextChanged(s: android.text.Editable?) = showMatches()
+        })
         for (line in listOf("123", "456", "789", "*0#")) {
             val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
             for (d in line) row.addView(key(d.toString()) { type(d.toString()) }.apply {
@@ -76,6 +93,21 @@ class DialerActivity : Activity() {
         if (sims.size > 1) for (s in sims) calls.addView(callButton(getString(R.string.dial_on_sim, s.optString("name"))) { place(s.optInt("sub")) })
         else calls.addView(callButton(getString(R.string.dial)) { place(sims.firstOrNull()?.optInt("sub")) })
         root.addView(calls)
+        val tabs = LinearLayout(this).apply { gravity = Gravity.CENTER }
+        fun tab(title: Int, action: (TextView) -> Unit) {
+            tabs.addView(text(getString(title), R.color.accent, 14f).apply {
+                gravity = Gravity.CENTER
+                setOnClickListener { action(this) }
+            }, LinearLayout.LayoutParams(0, dp(52), 1f))
+        }
+        tab(R.string.dialer_contacts) { directory(false) }
+        tab(R.string.dialer_favorites) { directory(true) }
+        tab(R.string.dialer_missed) {
+            missedOnly = !missedOnly
+            it.text = getString(if (missedOnly) R.string.dialer_all else R.string.dialer_missed)
+            showRecents(recentRows, recentNames)
+        }
+        root.addView(tabs, LinearLayout.LayoutParams(-1, -2))
         root.addView(TextView(this).apply {
             text = getString(R.string.dialer_recents).uppercase(resources.configuration.locales[0]); textSize = 12f; setTypeface(typeface, Typeface.BOLD)
             setTextColor(getColor(R.color.accent)); letterSpacing = 0.08f; setPadding(dp(4), dp(16), dp(4), dp(4))
@@ -156,26 +188,92 @@ class DialerActivity : Activity() {
             .onFailure { Toast.makeText(this, getString(R.string.dial_failed, it.message ?: it.javaClass.simpleName), Toast.LENGTH_LONG).show() }
     }
 
+    private fun fillNumber(value: String) {
+        number.setText(value)
+        number.setSelection(number.text.length)
+        number.requestFocus()
+        number.post { (number.rootView.findViewById<View>(android.R.id.content) as? android.view.ViewGroup)
+            ?.let { it.getChildAt(0) as? ScrollView }?.smoothScrollTo(0, 0) }
+    }
+
+    private fun showMatches() {
+        matches.removeAllViews()
+        val query = number.text.toString()
+        if (query.length < 2 || query.any { it == '*' || it == '#' }) return
+        for (hit in index.suggestions(query).filter { it.number != query }.take(2)) {
+            matches.addView(text(hit.name + "  ·  " + hit.number, R.color.accent, 15f).apply {
+                gravity = Gravity.CENTER
+                setOnClickListener { fillNumber(hit.number) }
+            }, LinearLayout.LayoutParams(-1, dp(48)))
+        }
+    }
+
+    private fun directory(favorites: Boolean) {
+        val people = contacts.filter { !favorites || it.starred }.flatMap { c ->
+            c.phones.filter { it.n.isNotBlank() }.map { c.name to it.n }
+        }
+        val adapter = android.widget.ArrayAdapter(this, android.R.layout.simple_list_item_1, mutableListOf<String>())
+        val search = EditText(this).apply { setHint(R.string.dialer_search); setSingleLine() }
+        var shown = people
+        fun filter() {
+            shown = people.filter { ContactSearch.matches(search.text.toString(), listOf(it.first), listOf(it.second)) }
+            adapter.clear()
+            adapter.addAll(shown.map { it.first + "  ·  " + it.second })
+            search.setHint(if (shown.isEmpty()) R.string.dialer_empty else R.string.dialer_search)
+        }
+        search.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+            override fun afterTextChanged(s: android.text.Editable?) = filter()
+        })
+        filter()
+        AlertDialog.Builder(this).setTitle(if (favorites) R.string.dialer_favorites else R.string.dialer_contacts)
+            .setCustomTitle(search).setAdapter(adapter) { _, i -> fillNumber(shown[i].second) }
+            .setNegativeButton(android.R.string.cancel, null).show()
+    }
+
     private fun loadRecents() {
+        val load = ++generation
         Thread {
             val list = runCatching { app.callLog.since(0, 40).reversed() }.getOrDefault(emptyList())
             val names = list.map { it.name ?: it.num.takeIf { n -> n.isNotEmpty() }?.let(app.contacts::nameFor) }
-            main.post { if (!isFinishing) showRecents(list, names) }
+            val people = app.contacts.all(withPhotos = false).sortedBy { ContactSearch.fold(it.name) }
+            val prepared = KeypadMatch.Index(people)
+            main.post {
+                if (isFinishing || isDestroyed || generation != load) return@post
+                contacts = people
+                index = prepared
+                recentRows = list
+                recentNames = names
+                showMatches()
+                showRecents(list, names)
+            }
         }.start()
     }
 
     private fun showRecents(list: List<CallEntry>, names: List<String?>) {
         recents.removeAllViews()
-        if (list.isEmpty()) {
+        val visible = list.indices.filter { !missedOnly || list[it].type == CallLog.Calls.MISSED_TYPE }
+        if (visible.isEmpty()) {
             recents.addView(text(getString(R.string.dialer_recents_empty), R.color.muted, 14f))
             return
         }
-        for ((i, e) in list.withIndex()) {
+        val groups = mutableListOf<MutableList<Int>>()
+        for (i in visible) {
+            val previous = groups.lastOrNull()?.lastOrNull()?.let(list::get)
+            val e = list[i]
+            if (previous == null || e.num.isBlank() || previous.num != e.num || previous.type != e.type ||
+                previous.sub != e.sub || kotlin.math.abs(previous.date - e.date) !in 0L..3600000L) groups.add(mutableListOf())
+            groups.last().add(i)
+        }
+        for (group in groups) {
+            val i = group.first()
+            val e = list[i]
             val missed = e.type == CallLog.Calls.MISSED_TYPE
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL; setPadding(0, dp(8), 0, dp(8)); isClickable = true
                 // A tap puts the number in the field; Call (on the SIM chosen) places it.
-                setOnClickListener { number.setText(e.num); number.setSelection(number.text.length) }
+                setOnClickListener { fillNumber(e.num) }
             }
             row.addView(text(names[i] ?: e.num.ifEmpty { getString(R.string.unknown_caller) }, if (missed) R.color.bad else R.color.text, 16f))
             val kind = getString(when (e.type) {
@@ -186,7 +284,7 @@ class DialerActivity : Activity() {
                 else -> R.string.call_type_in
             })
             val sim = simName(e.sub)
-            row.addView(text(listOfNotNull(kind, sim, DateUtils.getRelativeTimeSpanString(e.date).toString()).joinToString(" · "), R.color.muted, 13f))
+            row.addView(text(listOfNotNull(kind, group.size.takeIf { it > 1 }?.let { "×$it" }, sim, DateUtils.getRelativeTimeSpanString(e.date).toString()).joinToString(" · "), R.color.muted, 13f))
             recents.addView(row)
         }
     }

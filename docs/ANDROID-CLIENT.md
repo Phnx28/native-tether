@@ -55,9 +55,7 @@ Open **Link › Network › How to share the VPN** for hotspot PAC settings and 
   the SIM phone), and the link log says where each incoming call went.
 - **Call audio** both ways: `AudioRecord` (VOICE_COMMUNICATION, with the platform's echo canceller, noise suppressor
   and gain control) → Opus (Concentus, the codec code shared with the SIM phone) → link; link → Opus → the playout
-  buffer ported from TetherCore (same numbers, same tests) → `AudioTrack` (voice communication). A local ringback
-  plays from the moment the Android phone says the far end rings (`alerting`; 3 s after the dial when it never says)
-  until the far end is audible, by the rule of the iPhone's `RingbackGate` (`calls/RingbackGate.kt`, same tests). The microphone is read but not sent until a call is connected (the iPhone's
+  buffer ported from TetherCore (same numbers, same tests) → `AudioTrack` (voice communication). Dialing preserves network audio or silence. The microphone is read but not sent until a call is connected (the iPhone's
   rule); a refused microphone permission, a recorder that does not open, or 6 s of exact silence in a connected call (as on the iPhone) show a warning on the
   call screen and the main screen, with a `microphone:` line in the Link log, and the permission is asked for again when
   a call starts. Call statistics go to the Link log at the end of each call.
@@ -93,7 +91,7 @@ Open **Link › Network › How to share the VPN** for hotspot PAC settings and 
   signing key, installed through Android's installer after the user confirms. See
   [Updating the Android apps](INSTALL.md#updating-the-android-apps).
 - **tel: links**: `ACTION_DIAL`, `ACTION_VIEW` and `ACTION_CALL` for `tel:` are registered, so tapping a number in
-  another app offers "Call with Tether Client" (the keypad, or a call at once for `ACTION_CALL` while linked).
+  another app offers "Call with Tether Client" (confirm on the keypad, including for `ACTION_CALL`).
 - Numbers are shown with `PhoneNumberUtils.formatNumber` and this phone's country, left-to-right in Persian too.
 
 ## Not done (yet)
@@ -158,3 +156,11 @@ buffer, hang-up guard, reconnect policy, search).
 What needs a real second phone: Bluetooth itself (scan, L2CAP, the GATT pipe, reconnects through address changes),
 Telecom (ringing, Bluetooth headset and car routing), audio quality and echo cancellation, notifications, the camera
 scanner, and battery life with the link up.
+
+## Optional phone role after 1.3.9
+
+With phone permissions, the keypad can offer local SIM accounts alongside connected Tether SIMs.
+Choose a default in Calls or remember a line for one number. The number wins. If the preferred line
+disappears, choose again. Use Choose line to override a saved preference. Android handles emergencies.
+The optional default dialer role adds a screen for managed calls. Linked self-managed calls still work
+without that role. Local SIM routing and incoming calls need verification on a second physical Android phone.

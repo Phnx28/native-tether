@@ -124,6 +124,19 @@ class DialerScreenTest {
         assertEquals(ADA, number(a))
     }
 
+    @Test fun missedFilterKeepsGroupedCallsOffTheDialPath() {
+        PhoneFixture.providers(listOf(LogRow(1, ADA, CallLog.Calls.MISSED_TYPE, 60000),
+            LogRow(2, ADA, CallLog.Calls.MISSED_TYPE, 62000), LogRow(3, BOB, CallLog.Calls.OUTGOING_TYPE, 120000)))
+        val a = open()
+        Screens.settle { has(a, BOB) }
+        tap(a, s(R.string.dialer_missed))
+        assertTrue(texts(a).any { it.contains("×2") })
+        assertTrue(!has(a, BOB))
+        tap(a, s(R.string.dialer_all))
+        assertTrue(has(a, BOB))
+        assertTrue(telecom.allOutgoingCalls.isEmpty())
+    }
+
     @Test fun noRecentCallsSaysSo() {
         PhoneFixture.providers()
         val a = open()

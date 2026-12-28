@@ -70,6 +70,11 @@ other clients and tools on the same link.
 
 ## What works
 
+**On main, after 1.3.9** — Both clients use carrier audio only while dialing, retry offline SMS read changes
+and show muted and blocked texts separately. The SIM phone adds contact search and missed-call filtering.
+Tether Client can offer local and linked SIMs together. The new calling and alert behavior still needs device testing.
+See [setup](docs/SETUP.md) and [installation](docs/INSTALL.md).
+
 - **Calls** through the iPhone's own call screen (CallKit): incoming ringing, answer, decline, dial, hang up, hold,
   mute, keypad tones, speaker, call waiting, "move the call here" between devices. Call audio is bridged both ways
   (Opus, wideband) on Android phones that allow it, see [Compatibility](#compatibility). An **Audio** menu moves a
