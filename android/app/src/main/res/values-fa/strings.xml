@@ -367,4 +367,5 @@
     <string name="dialer_today">امروز</string>
     <string name="dialer_search_calls">جستجوی نام یا شماره</string>
     <string name="dialer_no_calls">تماس مطابقی یافت نشد</string>
+    <string name="adb_revoked">اندروید این جفت‌سازی را دیگر نمی‌پذیرد. دوباره جفت کنید تا صدای تماس بدون رایانه راه‌اندازی شود.</string>
 </resources>

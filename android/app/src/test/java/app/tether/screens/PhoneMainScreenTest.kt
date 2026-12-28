@@ -88,6 +88,10 @@ class PhoneMainScreenTest {
         assertTrue(has(help, s(R.string.ui_not_set_up)))
         assertFalse(has(help, s(R.string.ui_pair_again)))
         assertTrue(app.prefs.getBoolean("adb_paired", false))
+        openHome()
+        assertTrue(has(a, s(R.string.main_phone)))
+        assertTrue(has(a, s(R.string.adb_revoked)))
+        assertTrue(has(a, s(R.string.ui_pair_again)))
     }
 
     @Test fun setupStartsWithPermissionsAndRequestsThem() {

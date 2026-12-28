@@ -358,4 +358,5 @@
     <string name="dialer_today">Bugün</string>
     <string name="dialer_search_calls">Ad veya numara ara</string>
     <string name="dialer_no_calls">Eşleşen arama yok</string>
+    <string name="adb_revoked">Android artık bu eşleştirmeyi kabul etmiyor. Arama sesinin bilgisayar olmadan yeniden başlayabilmesi için tekrar eşleştirin.</string>
 </resources>

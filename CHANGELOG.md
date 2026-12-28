@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Android stops showing a rejected wireless debugging pairing as ready and reports an audio helper startup failure after pairing.
+- When Android rejects a saved wireless debugging pairing, Tether offers Pair again and keeps the dialer available. It also reports audio helper startup failures after pairing.
 
 - Tether opens full-screen Recents with a collapsible keypad, caller details, name and number search and call filters. Tether Client expands a row before calling and adds a keypad shortcut.
 - The Mac installer can reuse a valid cached profile when Apple sign-in fails. This keeps the original expiration date.

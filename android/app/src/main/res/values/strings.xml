@@ -367,4 +367,5 @@
     <string name="dialer_today">Today</string>
     <string name="dialer_search_calls">Search name or number</string>
     <string name="dialer_no_calls">No matching calls</string>
+    <string name="adb_revoked">Android no longer accepts this pairing. Pair again so call audio can restart without a computer.</string>
 </resources>
