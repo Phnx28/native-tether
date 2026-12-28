@@ -335,3 +335,12 @@ the file is written. Look through it before posting anyway.
 Older versions without the report: the phone models, Android and iOS versions, whether Bluetooth tethering was on,
 both link logs (the iPhone's **Link › Link log**, the Android phone's **Help and diagnostics › Link log**) and, for audio
 problems, the self-test result.
+
+## SMS still looks unread or the alert remains
+
+Update both ends and reconnect. If the Android SMS row stays unread, check SMS access and the
+in-app wireless debugging pairing on the SIM phone. Reopen the thread and sync. If the row is read
+but an alert remains, Android 11+ users can opt into **Clear read SMS alerts** in Tether settings.
+Only a matching sender, timestamp and message in the default SMS app qualify. Group summaries, hidden
+content, ambiguous matches and threads with newer unread messages are left alone. Google Messages
+can keep its own state. Notification access does not grant write access to its private database.

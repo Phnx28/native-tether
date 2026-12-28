@@ -139,3 +139,9 @@ Attach the files to an issue at
 message text, e-mail, addresses and keys are removed; check the file before posting
 ([what is in it](TROUBLESHOOTING.md#what-to-include-in-a-report)). Older versions: Tether › Help and diagnostics › **Link log**
 › **Share** and, on the iPhone, Link › **Link log** › the share button.
+
+## Can I import Google Messages settings?
+
+Tether automatically uses the system block list when accessible and syncs its own blocks and mutes.
+Private spam classifications, archives, per-chat notification preferences and RCS history from other
+apps are unavailable. A number blocked before SMS delivery may have no stored messages to import.
