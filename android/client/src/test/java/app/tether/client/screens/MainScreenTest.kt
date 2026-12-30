@@ -70,11 +70,11 @@ class MainScreenTest {
     @Test fun everyTabShowsItsScreen() {
         tab(R.string.tab_contacts)
         val contacts = rowTexts(list(a)).flatten()
-        assertTrue("$contacts", contacts.containsAll(listOf("★ Ada Test", "Bob Test")))
-        assertTrue("$contacts", contacts.any { it.equals(s(R.string.favourites), ignoreCase = true) })
+        assertTrue("$contacts", contacts.containsAll(listOf("Ada Test", "Bob Test")))
+        assertTrue("$contacts", contacts.contains("★"))
         tab(R.string.tab_keypad)
         assertNotNull(byDesc(a, "5, JKL"))
-        assertTrue("one call button per SIM: ${texts(a)}", has(a, "Line A") && has(a, "Line B"))
+        assertNotNull("call pill shown on keypad", byDesc(a, s(R.string.call)))
         tab(R.string.tab_messages)
         assertTrue(rowTexts(list(a)).flatten().containsAll(listOf("Ada Test", "Bob Test")))
         tab(R.string.tab_link)
@@ -128,37 +128,47 @@ class MainScreenTest {
         assertEquals("+10000000003", i!!.getStringExtra(ThreadActivity.EXTRA_ADDRESS))
     }
 
-    /** Read all beside the search field: only while something is unread, asked first, Cancel changes nothing. */
+    /** Read all in the overflow menu: only while something is unread, asked first, Cancel changes nothing. */
     @Test fun readAllAsksThenMarksEveryConversationRead() {
         tab(R.string.tab_messages)
         val n = app.state.unreadTotal
         assertTrue("the fixture has unread texts", n > 0)
-        tap(byDesc(a, s(R.string.read_all)))
+        tap(byDesc(a, s(R.string.more_options)))
+        val menu1 = org.robolectric.shadows.ShadowPopupMenu.getLatestPopupMenu()
+        menu1.menu.performIdentifierAction(1, 0); Screens.idle()
         alert()!!.getButton(AlertDialog.BUTTON_NEGATIVE).performClick(); Screens.idle()
         assertEquals(n, app.state.unreadTotal)
-        tap(byDesc(a, s(R.string.read_all)))
+        tap(byDesc(a, s(R.string.more_options)))
+        val menu2 = org.robolectric.shadows.ShadowPopupMenu.getLatestPopupMenu()
+        menu2.menu.performIdentifierAction(1, 0); Screens.idle()
         val d = alert()!!
         assertTrue(Screens.all(d.window!!.decorView).filterIsInstance<android.widget.TextView>().any { it.text.contains(n.toString()) })
         d.getButton(AlertDialog.BUTTON_POSITIVE).performClick(); Screens.idle()
         assertEquals(0, app.state.unreadTotal)
-        val button = Screens.byDesc(a.window.decorView, s(R.string.read_all))
-        assertTrue("the button goes once nothing is unread", button == null || !button.isShown)
+        tap(byDesc(a, s(R.string.more_options)))
+        val menu3 = org.robolectric.shadows.ShadowPopupMenu.getLatestPopupMenu()
+        assertNull("read all leaves the menu once nothing is unread", menu3.menu.findItem(1))
     }
 
     @Test fun messagesToolsOpenTheirScreens() {
         tab(R.string.tab_messages)
-        tap(byDesc(a, s(R.string.starred_messages)))
+        tap(byDesc(a, s(R.string.more_options)))
+        org.robolectric.shadows.ShadowPopupMenu.getLatestPopupMenu().menu.performIdentifierAction(2, 0); Screens.idle()
         assertEquals(StarredActivity::class.java.name, started()?.component?.className)
-        tap(byDesc(a, s(R.string.scheduled_title)))
+        tap(byDesc(a, s(R.string.more_options)))
+        org.robolectric.shadows.ShadowPopupMenu.getLatestPopupMenu().menu.performIdentifierAction(3, 0); Screens.idle()
         assertEquals(ScheduledActivity::class.java.name, started()?.component?.className)
-        tap(byDesc(a, s(R.string.folder_new)))
+        tap(byDesc(a, s(R.string.more_options)))
+        org.robolectric.shadows.ShadowPopupMenu.getLatestPopupMenu().menu.performIdentifierAction(5, 0); Screens.idle()
         assertEquals(FolderActivity::class.java.name, started()?.component?.className)
-        Screens.longTap(Screens.require(a, s(R.string.chats_all) + "  1"))
+        tap(byDesc(a, s(R.string.more_options)))
+        org.robolectric.shadows.ShadowPopupMenu.getLatestPopupMenu().menu.performIdentifierAction(6, 0); Screens.idle()
         assertEquals(ChipsActivity::class.java.name, started()?.component?.className)
     }
 
     @Test fun searchFiltersConversations() {
         tab(R.string.tab_messages)
+        tap(byDesc(a, s(R.string.search)))
         Screens.all(Screens.root(a)).filterIsInstance<EditText>().first { it.isShown }.setText("Bob")
         Screens.idle()
         val rows = rowTexts(list(a)).flatten()
@@ -200,7 +210,8 @@ class MainScreenTest {
     }
 
     @Test fun clearAllAsksFirst() {
-        tap(byDesc(a, s(R.string.clear_all)))
+        tap(byDesc(a, s(R.string.more_options)))
+        org.robolectric.shadows.ShadowPopupMenu.getLatestPopupMenu().menu.performIdentifierAction(1, 0); Screens.idle()
         assertTrue(dialogTexts(alert()!!).contains(s(R.string.clear_recents_confirm)))
     }
 
@@ -232,38 +243,33 @@ class MainScreenTest {
 
     @Test fun theKeypadTypesDeletesAndClears() {
         tab(R.string.tab_keypad)
-        for (k in listOf("1", "2, ABC", "3, DEF")) tap(byDesc(a, k))
+        for (k in listOf("1, oo", "2, ABC", "3, DEF")) tap(byDesc(a, k))
         assertTrue(texts(a).toString(), has(a, "123"))
         tap(byDesc(a, s(R.string.delete_digit)))
         assertTrue(texts(a).toString(), has(a, "12") && !has(a, "123"))
         Screens.longTap(byDesc(a, s(R.string.delete_digit)))
-        assertFalse(texts(a).toString(), has(a, "12"))
+        assertFalse("digits cleared: ${texts(a)}", texts(a).any { it == "12" })
     }
 
-    /** Keys that spell a contact's name (T9) offer it under the number; a tap puts its number on the keypad. */
+    /** Keys that spell a contact's name (T9) populate the full scrollable Oppo Phone match list. */
     @Test fun theKeypadSuggestsAContactSpelledOnTheKeys() {
         tab(R.string.tab_keypad)
         for (k in listOf("2, ABC", "3, DEF", "2, ABC")) tap(byDesc(a, k))
-        val s = Screens.find(a, "Ada Test")
-        assertNotNull("no suggestion for keys that spell Ada: ${texts(a)}", s)
-        assertTrue("the suggestion cannot be tapped", s!!.isClickable)
-        tap(s)
+        val l = Screens.all(Screens.root(a)).filterIsInstance<ListView>().first { it.isShown }
+        val pos = rowWith(l, "Ada Test")
+        tapRow(l, pos)
         assertTrue(texts(a).toString(), has(a, ADA))
-        assertFalse("the contact's own number is still a suggestion", Screens.find(a, "Ada Test")!!.isClickable)
     }
 
-    /** Keys found in several numbers: the best (a favourite) under the number, the others behind "+N". */
+    /** Keys found in several numbers: every matching contact appears directly in the scrollable match list. */
     @Test fun theKeypadSuggestsByNumberWithTheOthersInAMenu() {
         tab(R.string.tab_keypad)
-        for (k in listOf("1", "0, +", "0, +")) tap(byDesc(a, k))
-        assertTrue("the favourite is not the best suggestion: ${texts(a)}", Screens.find(a, "Ada Test") != null)
-        val more = byDesc(a, app.resources.getQuantityString(R.plurals.keypad_more_contacts, 1, 1))
-        tap(more)
-        val menu = org.robolectric.shadows.ShadowPopupMenu.getLatestPopupMenu()
-        assertNotNull("+1 opened no menu", menu)
-        assertEquals(1, menu.menu.size())
-        assertTrue(menu.menu.getItem(0).title.toString(), menu.menu.getItem(0).title.toString().startsWith("Bob Test"))
-        menu.menu.performIdentifierAction(menu.menu.getItem(0).itemId, 0)
+        for (k in listOf("1, oo", "0, +", "0, +")) tap(byDesc(a, k))
+        val l = Screens.all(Screens.root(a)).filterIsInstance<ListView>().first { it.isShown }
+        val rows = rowTexts(l).flatten()
+        assertTrue("favourite shown: $rows", rows.any { it.contains("Ada Test") })
+        assertTrue("other match shown: $rows", rows.any { it.contains("Bob Test") })
+        tapRow(l, rowWith(l, "Bob Test"))
         assertTrue(texts(a).toString(), has(a, ClientFixture.BOB))
     }
 
@@ -274,19 +280,18 @@ class MainScreenTest {
             .put("phones", org.json.JSONArray().put(org.json.JSONObject().put("n", "+10000000009").put("type", "mobile"))))), null)
         tab(R.string.tab_keypad)
         for (k in listOf("9, WXYZ", "8, TUV", "7, PQRS")) tap(byDesc(a, k))
-        assertNotNull("no suggestion for keys that spell علی: ${texts(a)}", Screens.find(a, "علی رضایی"))
+        val l = Screens.all(Screens.root(a)).filterIsInstance<ListView>().first { it.isShown }
+        assertTrue("no suggestion for keys that spell علی: ${rowTexts(l)}", rowTexts(l).flatten().any { it.contains("علی رضایی") })
     }
 
     @Test fun aCarrierCodeOnACallButtonOpensTheUssdScreen() {
         app.state.received("status", app.state.status!!.put("tools", org.json.JSONObject().put("ussd", true)), null)
         tab(R.string.tab_keypad)
-        for (k in listOf("*", "1", "0, +", "0, +", "#")) tap(byDesc(a, k))
-        tap(byDesc(a, "Line B"))
+        for (k in listOf("*, ,", "1, oo", "0, +", "0, +", "#, ;")) tap(byDesc(a, k))
+        tap(byDesc(a, s(R.string.call)))
         val i = started()
         assertEquals("a code is not dialed as a call", UssdActivity::class.java.name, i?.component?.className)
         assertEquals("*100#", i!!.getStringExtra(UssdActivity.EXTRA_CODE))
-        assertEquals(3, i.getIntExtra(UssdActivity.EXTRA_SUB, -1))
-        assertTrue(texts(a).toString(), has(a, s(R.string.ussd_button)))
     }
 
     // ------------------------------------------------------------------ Link

@@ -1,35 +1,41 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- ColorOS 17 (COUI 17) OLED dark palette, extracted from Phone_17.9.0.apk & Messages_17.90.0.apk. -->
+<!-- ColorOS 17 (COUI 17) dark graphite & glass palette, matched to live Oppo Find X9 Pro Phone/Contacts/Messages screenshots. -->
 <resources>
-    <color name="accent">#24B232</color>
+    <color name="accent">#22C933</color>
     <color name="accent_blue">#1A8CFF</color>
     <color name="on_accent">#FFFFFF</color>
-    <color name="background">#000000</color>
-    <color name="surface">#1E1E1E</color>
-    <color name="surface_raised">#262626</color>
-    <color name="nav_bg">#000000</color>
-    <color name="nav_active_pill">#26FFFFFF</color>
-    <color name="action">#24B232</color>
-    <color name="pill_bg">#26FFFFFF</color>
-    <color name="divider">#33FFFFFF</color>
-    <color name="text">#E6FFFFFF</color>
-    <color name="muted">#8AFFFFFF</color>
-    <color name="ok">#24B232</color>
-    <color name="warn">#F08222</color>
-    <color name="bad">#FF6C61</color>
-    <color name="connected_surface">#353E36</color>
-    <color name="danger_surface">#3A3030</color>
-    <color name="missed_red">#FF5C6A</color>
+    <color name="background">#121212</color>
+    <color name="surface">#1E1E20</color>
+    <color name="surface_raised">#38383A</color>
+    <color name="nav_bg">#121212</color>
+    <color name="nav_active_pill">#2EFFFFFF</color>
+    <color name="action">#22C933</color>
+    <color name="pill_bg">#242426</color>
+    <color name="divider">#1AFFFFFF</color>
+    <color name="text">#F2FFFFFF</color>
+    <color name="muted">#8CFFFFFF</color>
+    <color name="ok">#22C933</color>
+    <color name="warn">#F5B82E</color>
+    <color name="bad">#EC3E50</color>
+    <color name="connected_surface">#233326</color>
+    <color name="danger_surface">#3A2527</color>
+    <color name="missed_red">#EC3E50</color>
     <color name="bubble_out">#1A8CFF</color>
-    <color name="bubble_in">#1F1F1F</color>
-    <color name="compose_bg">#1E1E1E</color>
-    <color name="nav_floating_bg">#E61C1C1E</color>
-    <color name="card_stroke">#1FFFFFFF</color>
-    <color name="incall_bg">#000000</color>
+    <color name="bubble_in">#242426</color>
+    <color name="compose_bg">#222224</color>
+    <color name="nav_floating_bg">#F51C1C1E</color>
+    <color name="card_stroke">#26FFFFFF</color>
+    <color name="sheet_bg">#EC1F1F21</color>
+    <color name="dial_key_bg">#2C2C2E</color>
+    <color name="dial_key_stroke">#1AFFFFFF</color>
+    <color name="avatar_muted">#4A4A4D</color>
+    <color name="avatar_unknown">#B4B4B7</color>
+    <color name="msg_fab_bg">#D9464942</color>
+    <color name="incall_bg">#0E0E10</color>
     <color name="incall_btn_off">#26FFFFFF</color>
     <color name="incall_btn_on">#D9FFFFFF</color>
     <color name="incall_btn_on_icon">#E6000000</color>
-    <color name="call_green">#24B232</color>
+    <color name="call_green">#22C933</color>
     <color name="call_red">#EB3B2F</color>
     <bool name="light_bars">false</bool>
 </resources>

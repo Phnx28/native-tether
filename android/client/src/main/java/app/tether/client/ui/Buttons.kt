@@ -211,14 +211,15 @@ class TabView(ctx: Context, iconId: Int, private val name: String, onClick: () -
         update(false, 0)
     }
 
-    fun update(selected: Boolean, badge: Int) {
+    fun update(selected: Boolean, badge: Int, @Suppress("UNUSED_PARAMETER") activeColorId: Int = R.color.text) {
         selectedNow = selected
-        val c = if (selected) R.color.accent else R.color.muted
+        // Exact ColorOS 17 floating nav capsule: crisp white active icon & text, subtle translucent pill.
+        val c = if (selected) R.color.text else R.color.muted
         iconView.setImageDrawable(context.icon(iconRes, c))
-        text.setTextColor(context.col(if (selected) R.color.text else R.color.muted))
+        text.setTextColor(context.col(c))
         text.setTypeface(null, if (selected) android.graphics.Typeface.BOLD else android.graphics.Typeface.NORMAL)
         pill.background = if (selected) GradientDrawable().apply {
-            cornerRadius = context.dp(14).toFloat(); setColor(context.col(R.color.nav_active_pill))
+            cornerRadius = context.dp(15).toFloat(); setColor(context.col(R.color.nav_active_pill))
         } else null
         this.badge.visibility = if (badge > 0) View.VISIBLE else View.GONE
         this.badge.text = if (badge > 99) "99+" else badge.toString()
