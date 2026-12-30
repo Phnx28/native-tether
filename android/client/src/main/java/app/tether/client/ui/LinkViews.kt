@@ -22,8 +22,8 @@ internal class LinkViews(private val context: Context) {
     private val muted = context.getColor(R.color.muted)
     private val connected = context.getColor(R.color.ok)
     private val textColor = context.getColor(R.color.text)
-    private val radius = 23
-    private val gap = 15
+    private val radius = 16
+    private val gap = 14
 
     fun shape(color: Int, radius: Int) = GradientDrawable().apply {
         setColor(color)

@@ -83,6 +83,7 @@ class WifiServer(
     @Volatile private var server: ServerSocket? = null
     @Volatile var port: Int = 0; private set
     @Volatile private var regListener: NsdManager.RegistrationListener? = null
+    @Volatile private var registered = false
 
     val running: Boolean get() = runningFlag.get()
 
@@ -101,6 +102,7 @@ class WifiServer(
             try {
                 while (runningFlag.get() && !s.isClosed) {
                     val client = s.accept()
+                    LinkLog.add("wifi accepted from ${client.inetAddress?.hostAddress}")
                     onTransport(WifiTransport(client))
                 }
             } catch (e: IOException) {
@@ -125,8 +127,8 @@ class WifiServer(
         return null
     }
 
-    private fun registerNsd(boundPort: Int) {
-        if (nsd == null) return
+    @Synchronized private fun registerNsd(boundPort: Int) {
+        if (nsd == null || registered || regListener != null) return
         val info = NsdServiceInfo().apply {
             serviceName = WifiLink.serviceName(staticPublicKey)
             serviceType = WifiLink.SERVICE_TYPE
@@ -136,29 +138,42 @@ class WifiServer(
         }
         val listener = object : NsdManager.RegistrationListener {
             override fun onServiceRegistered(serviceInfo: NsdServiceInfo) {
+                registered = true
                 LinkLog.add("wifi nsd registered: ${serviceInfo.serviceName}:$boundPort")
             }
             override fun onRegistrationFailed(serviceInfo: NsdServiceInfo, errorCode: Int) {
+                registered = false
+                regListener = null
                 Log.w(TAG, "wifi nsd registration failed: $errorCode")
             }
-            override fun onServiceUnregistered(serviceInfo: NsdServiceInfo) = Unit
-            override fun onUnregistrationFailed(serviceInfo: NsdServiceInfo, errorCode: Int) = Unit
+            override fun onServiceUnregistered(serviceInfo: NsdServiceInfo) {
+                registered = false
+                regListener = null
+            }
+            override fun onUnregistrationFailed(serviceInfo: NsdServiceInfo, errorCode: Int) {
+                registered = false
+                regListener = null
+            }
         }
         regListener = listener
         runCatching { nsd.registerService(info, NsdManager.PROTOCOL_DNS_SD, listener) }
-            .onFailure { Log.w(TAG, "wifi nsd register error: ${it.message}") }
+            .onFailure {
+                regListener = null
+                Log.w(TAG, "wifi nsd register error: ${it.message}")
+            }
     }
 
     fun reannounce() {
         val p = port
         if (!runningFlag.get() || p <= 0) return
-        unregisterNsd()
+        if (registered) return // avoid duplicate "(2)" mDNS names while already registered
         registerNsd(p)
     }
 
-    private fun unregisterNsd() {
+    @Synchronized private fun unregisterNsd() {
         val l = regListener ?: return
         regListener = null
+        registered = false
         runCatching { nsd?.unregisterService(l) }
     }
 

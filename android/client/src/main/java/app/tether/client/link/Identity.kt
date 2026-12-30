@@ -77,6 +77,13 @@ class Identity(ctx: Context) {
         get() = prefs.getString("address", null)
         set(v) { prefs.edit().putString("address", v).apply() }
 
+    var lastWifiEndpoint: String?
+        get() = prefs.getString("wifi_endpoint", null)
+        set(v) { prefs.edit().apply { if (v == null) remove("wifi_endpoint") else putString("wifi_endpoint", v) }.apply() }
+
+    val peerFingerprint: String?
+        get() = peerKey?.let { app.tether.core.WifiLink.shortFingerprint(it) }
+
     val isPaired get() = peerKey != null
 
     companion object {

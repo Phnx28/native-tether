@@ -372,4 +372,5 @@
     <string name="network_ringing">Ringing…</string>
     <string name="recent_all">All</string>
     <string name="recent_empty">No matching calls</string>
+    <string name="a11y_mms_desc">Shows a floating Send pill inside Oppo Messages threads so you can send SMS through your linked SIM phone.</string>
 </resources>

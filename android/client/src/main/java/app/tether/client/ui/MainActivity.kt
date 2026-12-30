@@ -1226,6 +1226,21 @@ class MainActivity : Activity() {
         }
         box.addView(callsCard())
         textSimCard()?.let { box.addView(it) }
+        box.addView(linkViews.card(14).apply {
+            addView(label("Oppo Messages & Shizuku", size = 15f, bold = true))
+            addView(label("Uses Shizuku to project texts into Oppo Messages and enable Calling Accounts on ColorOS.", R.color.muted, 12f))
+            addView(View(this@MainActivity), LinearLayout.LayoutParams(0, dp(8)))
+            addView(button("Enable native SMS + Calling Accounts", Look.FILLED) {
+                Thread {
+                    val result = app.enableNativeIntegrations()
+                    runOnUiThread { android.widget.Toast.makeText(this@MainActivity, result, android.widget.Toast.LENGTH_LONG).show() }
+                }.start()
+            })
+            addView(View(this@MainActivity), LinearLayout.LayoutParams(0, dp(8)))
+            addView(button("Floating Send pill in Oppo Messages", Look.TONAL) {
+                runCatching { startActivity(Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+            })
+        })
         showLinkPage(box, keepScroll)
     }
 

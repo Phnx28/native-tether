@@ -78,6 +78,17 @@ class BleCentral(private val ctx: Context, private val identity: Identity, priva
     private var wakeChar: BluetoothGattCharacteristic? = null
     private var l2capSocket: BluetoothSocket? = null
     private var gattPipe: GattPipe? = null
+    private var wifiPipe: WifiPipe? = null
+    private val wifiClient by lazy {
+        WifiClient(
+            ctx = ctx,
+            fingerprint = { identity.peerFingerprint },
+            lastEndpoint = { identity.lastWifiEndpoint },
+            hasActiveWifi = { wifiPipe != null && (session?.pipe === wifiPipe) },
+            onConnected = { pipe -> h.post { attachWifi(pipe) } },
+            log = { log(it) },
+        )
+    }
     private var sessionSince = 0L
     private var started = false
     /** Direct connects to the last known address since the last session (or app start). */
@@ -181,6 +192,11 @@ class BleCentral(private val ctx: Context, private val identity: Identity, priva
     private fun log(s: String) = events.log(s)
 
     private fun startIfReady() {
+        if (identity.isPaired) {
+            wifiClient.startDiscovery()
+            wifiClient.probeOnce()
+        }
+        if (wifiPipe != null && state == State.CONNECTED) return
         val a = adapter
         if (a == null || !a.isEnabled) { setState(State.OFF); return }
         if (!identity.isPaired) { setState(State.UNPAIRED); return }
@@ -389,7 +405,36 @@ class BleCentral(private val ctx: Context, private val identity: Identity, priva
 
     // ------------------------------------------------------------------ session
 
+    private fun attachWifi(pipe: WifiPipe) {
+        if (!identity.isPaired) { pipe.close(); return }
+        val peer = identity.peerKey ?: run { pipe.close(); return }
+        if (wifiPipe != null) { pipe.close(); return }
+        if (state == State.CONNECTED && !app.tether.core.TransportRank.shouldReplace(transport, "wifi")) {
+            pipe.close()
+            return
+        }
+        val oldSession = session
+        resetSession("upgrading to wifi")
+        oldSession?.close("upgrading to wifi")
+        closeGatt()
+        stopScan()
+        wifiPipe = pipe
+        transport = "wifi"
+        setState(State.HANDSHAKING)
+        val s = CentralSession(identity.keyPair, peer, pairing?.token, pipe, sessionListener, now = { SystemClock.elapsedRealtime() })
+        session = s
+        pipe.startReader(
+            onBytes = { bytes, size -> s.received(bytes, 0, size) },
+            onClosed = { reason -> h.post { if (session === s) failAndRetry("wifi: $reason") } },
+        )
+        runCatching { s.start() }.onFailure { failAndRetry("wifi hello: ${it.message}") }
+    }
+
     private fun openSession(name: String, pipe: Pipe) {
+        if (wifiPipe != null && !app.tether.core.TransportRank.shouldReplace(transport, name)) {
+            pipe.close()
+            return
+        }
         val peer = identity.peerKey ?: run { failAndRetry("no peer key"); return }
         transport = name
         setState(State.HANDSHAKING)
@@ -406,7 +451,8 @@ class BleCentral(private val ctx: Context, private val identity: Identity, priva
             h.post {
                 if (session !== s) return@post
                 if (pairing != null) { pairing = null; h.removeCallbacks(pairingRefused); log("paired") }
-                gatt?.let { identity.lastAddress = it.device.address }
+                if (transport == "wifi") wifiPipe?.let { identity.lastWifiEndpoint = it.endpoint }
+                else gatt?.let { identity.lastAddress = it.device.address }
                 stopScan()
                 settingUp = false
                 h.removeCallbacks(setupWatchdog)
@@ -503,6 +549,7 @@ class BleCentral(private val ctx: Context, private val identity: Identity, priva
         l2capSocket = null
         opening?.let { runCatching { it.close() } }; opening = null
         gattPipe?.close(); gattPipe = null
+        wifiPipe?.close(); wifiPipe = null
         transport = "none"
         settingUp = false
         silenceSince = 0
@@ -529,6 +576,10 @@ class BleCentral(private val ctx: Context, private val identity: Identity, priva
     private val tick: Runnable = object : Runnable {
         override fun run() {
             h.postDelayed(this, TICK_MS)
+            if (identity.isPaired && transport != "wifi") {
+                wifiClient.startDiscovery()
+                wifiClient.probeOnce()
+            }
             val s = session ?: return
             val now = SystemClock.elapsedRealtime()
             if (s.stalledMs(now) > ClientLinkPolicy.STALL_MS) { failAndRetry("stream stalled mid-record"); return }

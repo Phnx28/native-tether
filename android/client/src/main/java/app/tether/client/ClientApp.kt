@@ -19,6 +19,8 @@ import app.tether.client.link.Identity
 import app.tether.client.link.LinkEvents
 import app.tether.client.link.LinkJournal
 import app.tether.client.link.LinkService
+import app.tether.client.shizuku.ShizukuBridge
+import app.tether.client.sync.SmsProviderSync
 import app.tether.client.model.ClientCore
 import app.tether.client.model.ClientHello
 import app.tether.client.model.ClientState
@@ -60,6 +62,8 @@ class ClientApp : Application(), LinkEvents {
     lateinit var audio: CallAudio; private set
     lateinit var telecom: TelecomBridge; private set
     lateinit var notifier: Notifier; private set
+    lateinit var shizuku: ShizukuBridge; private set
+    lateinit var smsSync: SmsProviderSync; private set
     /** The Messages chips: chats moved to a category by hand, and the user's folders (kept on this phone only). */
     val chatSort by lazy {
         val prefs = getSharedPreferences("chats", MODE_PRIVATE)
@@ -91,6 +95,14 @@ class ClientApp : Application(), LinkEvents {
         runCatching { if (dataFile.exists()) state.load(JSONObject(dataFile.readText())) }.onFailure { journal.add("saved data not readable: ${it.message}") }
         audio = CallAudio(send = { link.sendAudio(it) }, log = { journal.add(it) }, hasMicPermission = { hasMicPermission() }, onMic = { changed() }, requireMicForeground = Build.VERSION.SDK_INT >= 30)
         telecom = TelecomBridge(this)
+        shizuku = ShizukuBridge(this)
+        smsSync = SmsProviderSync(
+            ctx = this,
+            shizuku = shizuku,
+            onLocalRead = { threadId -> main.post { state.markRead(threadId) } },
+            log = { journal.add(it) },
+        )
+        smsSync.startObserver()
         calls = CallTracker(port, telecom, nameOf = { state.name(it) }, schedule = { ms, b -> main.postDelayed(b, ms) })
         val codecs = if (runCatching { OpusCodec.available() }.getOrDefault(false)) listOf("opus", "pcmu") else listOf("pcmu")
         // Extensions (protocol §7, docs/EXTENDING.md): register yours here. Handlers run on the main thread.
@@ -142,6 +154,8 @@ class ClientApp : Application(), LinkEvents {
             if (::calls.isInitialized) runCatching { notifier.syncRemoteCalls(calls.remote) }
             // The Android phone's battery below the alert level: a notification, again at every 5 % lower.
             runCatching { notifier.syncBattery() }
+            // Mirror synced/live SMS into Oppo Messages (content://sms) when Shizuku grants WRITE_SMS.
+            if (::smsSync.isInitialized) runCatching { smsSync.projectAll(state.sms) }
             listeners.forEach { runCatching { it() } }
         }
     }
@@ -237,7 +251,41 @@ class ClientApp : Application(), LinkEvents {
     // ------------------------------------------------------------------ link events (link thread → main)
 
     override fun onState(s: BleCentral.State) { linkState = s; changed() }
-    override fun onUp(transport: String) { this.transport = transport; main.post { core.linkUp(); changed() } }
+    fun enableNativeIntegrations(): String {
+        if (!shizuku.isRunning()) return "Start Shizuku first"
+        if (!shizuku.hasPermission()) {
+            shizuku.requestPermission()
+            return "Approve Shizuku prompt"
+        }
+        val smsOk = smsSync.ensureWritePermission()
+        val comp = android.content.ComponentName(this, app.tether.client.calls.TetherPhoneConnectionService::class.java)
+        val ids = telecom.phoneAccountIds()
+        val res = shizuku.enablePhoneAccounts(comp, ids)
+        ids.firstOrNull()?.let { shizuku.setDefaultOutgoingPhoneAccount(comp, it) }
+        smsSync.projectAll(state.sms)
+        val msg = "WRITE_SMS=$smsOk, accounts=$res"
+        journal.add("shizuku native setup: $msg")
+        return msg
+    }
+
+    override fun onUp(transport: String) {
+        this.transport = transport
+        main.post {
+            core.linkUp()
+            Thread {
+                if (shizuku.hasPermission()) {
+                    smsSync.ensureWritePermission()
+                    val comp = android.content.ComponentName(this, app.tether.client.calls.TetherPhoneConnectionService::class.java)
+                    val ids = telecom.phoneAccountIds()
+                    if (ids.isNotEmpty()) {
+                        shizuku.enablePhoneAccounts(comp, ids)
+                        shizuku.setDefaultOutgoingPhoneAccount(comp, ids.first())
+                    }
+                }
+            }.start()
+            changed()
+        }
+    }
     override fun onDown() { transport = "none"; main.post { core.linkDown(); changed() } }
     override fun onMessage(m: Message) { main.post { core.message(m) } }
     override fun onAudio(f: AudioFrame) = core.audio(f)

@@ -141,6 +141,8 @@ class TelecomBridge(private val app: ClientApp) : CallSink {
     }.getOrDefault(false)
 
     /** The Phone-app accounts and whether each is on, for the Link tab (empty when the setting is off). */
+    fun phoneAccountIds(): List<String> = if (!usePhoneApp) emptyList() else registeredIds().sorted()
+
     fun phoneAccounts(): List<Pair<String, Boolean>> = if (!usePhoneApp) emptyList() else registeredIds().sorted().map { id ->
         val h = handleOf(id)
         (runCatching { tm.getPhoneAccount(h)?.label?.toString() }.getOrNull() ?: app.getString(R.string.app_name)) to isOn(h)

@@ -223,7 +223,7 @@ abstract class Screen : Activity() {
     protected fun primary(t: String, parent: LinearLayout = bottom, onClick: () -> Unit) = parent.addView(
         text(t, 16f, R.color.background, medium = true).apply {
             gravity = Gravity.CENTER; textAlignment = View.TEXT_ALIGNMENT_CENTER; minHeight = dp(48)
-            setPadding(dp(16), dp(12), dp(16), dp(12)); background = shape(R.color.accent, 24)
+            setPadding(dp(16), dp(12), dp(16), dp(12)); background = shape(R.color.accent, 12)
             foreground = ripple(false); isClickable = true; setOnClickListener { onClick() }
             accessibilityDelegate = ButtonRole
         }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })

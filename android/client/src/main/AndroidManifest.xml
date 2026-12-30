@@ -36,6 +36,11 @@
     <uses-permission android:name="android.permission.CAMERA" />
     <!-- Link › Check for updates (#19) only: the latest release and SHA256SUMS from GitHub. -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
+    <uses-permission android:name="android.permission.READ_SMS" />
+    <uses-permission android:name="android.permission.WRITE_SMS" tools:ignore="ProtectedPermissions" />
+    <uses-permission android:name="android.permission.READ_CONTACTS" />
     <!-- Link › Check for updates (#19): handing a verified update to Android's installer; the user confirms it. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
@@ -178,5 +183,27 @@
 
         <!-- The package installer's answer to an update session (needs the user, installed, or failed). -->
         <receiver android:name=".update.InstallReceiver" android:exported="false" />
+
+        <!-- Optional floating Send pill scoped to Oppo Messages (com.android.mms) -->
+        <service
+            android:name=".ui.MmsFloatingSendService"
+            android:exported="false"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/mms_accessibility" />
+        </service>
+
+        <!-- Shizuku provider for WRITE_SMS and cmd telecom auto-enable on ColorOS -->
+        <provider
+            android:name="rikka.shizuku.ShizukuProvider"
+            android:authorities="${applicationId}.shizuku"
+            android:enabled="true"
+            android:exported="true"
+            android:multiprocess="false"
+            android:permission="android.permission.INTERACT_ACROSS_USERS_FULL" />
     </application>
 </manifest>
