@@ -23,6 +23,7 @@ import app.tether.core.AudioFrame
 import app.tether.core.CallInfo
 import app.tether.core.Ext
 import app.tether.core.Message
+import app.tether.core.TransportRank
 import app.tether.core.T
 import app.tether.data.SmsAlerts
 import app.tether.core.ext.ExtensionLink
@@ -260,6 +261,11 @@ class Hub(private val app: TetherApp) : ConnectionListener {
         app.keys.central(c.peerKey)?.let { c.name = it.name; c.kind = it.kind }
         clientCodecs.known(peerHex(c))?.let { c.codecs = it }
         val olds = conns.filter { it !== c && it.peerKey.contentEquals(c.peerKey) }
+        if (olds.any { it.isUp && !TransportRank.shouldReplace(it.transport.label, c.transport.label) }) {
+            LinkLog.add("link kept (${olds.first().transport.label}) over lower-rank ${c.transport.label}")
+            c.close("lower priority")
+            return
+        }
         conns.add(c)
         olds.forEach { old ->
             c.lastAction = maxOf(c.lastAction, old.lastAction)
@@ -844,6 +850,7 @@ class Hub(private val app: TetherApp) : ConnectionListener {
     fun statusJson(): JSONObject = app.sims.status(audio.helperStatus())
         .put("tools", JSONObject().put("ussd", true).put("find", true).put("ringer", true).put("schedule", true))
         .put("ringer", ringer.mode()).put("dnd", ringer.dndAccess())
+        .apply { LinkService.running?.wifiPort?.takeIf { it > 0 }?.let { put("wifiPort", it) } }
         .put(Ext.CAPS, extensions.capsJson())
 
     /** Status plus the list of connected clients (each client sees which one is itself). */

@@ -29,6 +29,7 @@ import org.json.JSONObject
 class LinkService : Service() {
     private lateinit var app: TetherApp
     private var ble: BlePeripheral? = null
+    private var wifiServer: WifiServer? = null
     private val uiListener: () -> Unit = { updateNotification() }
 
     override fun onCreate() {
@@ -41,6 +42,7 @@ class LinkService : Service() {
         app.hub.addListener(uiListener)
         ble = BlePeripheral(this) { t -> app.hub.onTransport(t) }
         startBle()
+        wifiServer = WifiServer(this, app.keys.staticPublic) { t -> app.hub.onTransport(t) }.also { it.start() }
         registerReceiver(btReceiver, IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED))
         LinkLog.init(this)
         LinkLog.add("service started")
@@ -86,6 +88,7 @@ class LinkService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (ble?.running != true) startBle()
+        if (wifiServer?.running != true) wifiServer?.start()
         return START_STICKY
     }
 
@@ -97,6 +100,7 @@ class LinkService : Service() {
         runCatching { unregisterReceiver(usbReceiver) }
         runCatching { unregisterReceiver(aclReceiver) }
         LinkLog.add("service stopped")
+        wifiServer?.stop()
         ble?.stop()
         super.onDestroy()
     }
@@ -104,6 +108,7 @@ class LinkService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     val peripheral get() = ble
+    val wifiPort: Int get() = wifiServer?.port ?: 0
 
     private val btReceiver = object : BroadcastReceiver() {
         override fun onReceive(c: Context, i: Intent) {
@@ -195,6 +200,7 @@ class LinkService : Service() {
                             Thread.sleep(2000)
                         }
                     }
+                    if (wifiServer?.running == true) wifiServer?.reannounce() else wifiServer?.start()
                     app.hub.pushStatus()
                 }.start()
             }
@@ -226,6 +232,7 @@ class LinkService : Service() {
 
     fun debugState(): JSONObject = JSONObject()
         .put("ble_running", ble?.running).put("advertising", ble?.advertising).put("psm", ble?.psm).put("gattSecurity", ble?.securityCheck)
+        .put("wifi_port", wifiPort)
         .put("isPaired", app.keys.isPaired).put("link_up", app.hub.conn?.isUp == true)
         .put("transport", app.hub.conn?.transport?.label).put("helper", app.hub.helper.state())
         // The SIMs whose precise call state the helper follows (`alerting` for the clients' ringback), from its HELLO.
