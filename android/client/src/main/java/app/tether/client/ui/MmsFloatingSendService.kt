@@ -75,6 +75,11 @@ class MmsFloatingSendService : AccessibilityService() {
     private data class ChatCtx(val inChat: Boolean, val header: String?, val phone: String?, val draft: String?)
 
     private fun inspect(root: AccessibilityNodeInfo): ChatCtx {
+        // Prefer exact resource IDs extracted from ColorOS 17 Messages_17.90.0.apk via apktool.
+        val draftById = findFirstText(root, ID_DRAFT, ignoreHint = true)
+        val recipientById = findFirstText(root, ID_RECIPIENT)
+        val titleById = ID_TITLES.firstNotNullOfOrNull { findFirstText(root, it) }
+
         val allTexts = ArrayList<String>()
         val topTexts = ArrayList<String>()
         val editable = ArrayList<String>()
@@ -94,10 +99,26 @@ class MmsFloatingSendService : AccessibilityService() {
             for (i in 0 until node.childCount) walk(node.getChild(i), depth + 1)
         }
         walk(root, 0)
-        val draft = editable.firstOrNull { it.isNotBlank() }?.trim()
-        val phone = topTexts.firstOrNull(::isPhoneLike)?.trim() ?: allTexts.firstOrNull(::isPhoneLike)?.trim()
-        val header = topTexts.firstOrNull { it.isNotBlank() && it.length <= 60 }?.trim()
-        return ChatCtx(editable.isNotEmpty() && (header != null || phone != null), header, phone, draft)
+
+        val draft = draftById?.takeIf { it.isNotBlank() } ?: editable.firstOrNull { it.isNotBlank() }?.trim()
+        val phone = recipientById?.takeIf(::isPhoneLike)
+            ?: titleById?.takeIf(::isPhoneLike)
+            ?: topTexts.firstOrNull(::isPhoneLike)?.trim()
+            ?: allTexts.firstOrNull(::isPhoneLike)?.trim()
+        val header = titleById?.takeIf { it.isNotBlank() && it.length <= 60 }
+            ?: topTexts.firstOrNull { it.isNotBlank() && it.length <= 60 }?.trim()
+        val hasComposer = draftById != null || root.findAccessibilityNodeInfosByViewId(ID_DRAFT).isNotEmpty() || editable.isNotEmpty()
+        return ChatCtx(hasComposer && (header != null || phone != null), header, phone, draft)
+    }
+
+    private fun findFirstText(root: AccessibilityNodeInfo, id: String, ignoreHint: Boolean = false): String? {
+        val nodes = runCatching { root.findAccessibilityNodeInfosByViewId(id) }.getOrNull() ?: return null
+        for (n in nodes) {
+            if (ignoreHint && n.isShowingHintText) continue
+            val t = n.text?.toString()?.trim()
+            if (!t.isNullOrEmpty()) return t
+        }
+        return null
     }
 
     @SuppressLint("ClickableViewAccessibility")
@@ -108,12 +129,12 @@ class MmsFloatingSendService : AccessibilityService() {
 
         val view = TextView(this).apply {
             text = label
-            setTextColor(Color.parseColor("#131212"))
+            setTextColor(Color.WHITE)
             textSize = 13f
             paint.isFakeBoldText = true
             setPadding(34, 20, 34, 20)
             background = GradientDrawable().apply {
-                setColor(Color.parseColor("#F0C7B39F"))
+                setColor(Color.parseColor("#F01A8CFF"))
                 cornerRadius = 60f
             }
             elevation = 12f
@@ -210,6 +231,13 @@ class MmsFloatingSendService : AccessibilityService() {
 
     companion object {
         const val MMS_PACKAGE = "com.android.mms"
+        private const val ID_DRAFT = "com.android.mms:id/embedded_text_editor"
+        private const val ID_RECIPIENT = "com.android.mms:id/recipient_text_view"
+        private val ID_TITLES = listOf(
+            "com.android.mms:id/conversation_title",
+            "com.android.mms:id/custom_toolbar_title",
+            "com.android.mms:id/toolbar_title",
+        )
         private val phoneLike = Regex("""^\+?[\d\s\-()]{3,20}$""")
         fun isPhoneLike(text: String): Boolean = phoneLike.matches(text.trim())
     }

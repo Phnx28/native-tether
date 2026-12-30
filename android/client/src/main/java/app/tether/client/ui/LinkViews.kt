@@ -22,8 +22,8 @@ internal class LinkViews(private val context: Context) {
     private val muted = context.getColor(R.color.muted)
     private val connected = context.getColor(R.color.ok)
     private val textColor = context.getColor(R.color.text)
-    private val radius = 16
-    private val gap = 14
+    private val radius = 20
+    private val gap = 12
 
     fun shape(color: Int, radius: Int) = GradientDrawable().apply {
         setColor(color)
@@ -64,7 +64,7 @@ internal class LinkViews(private val context: Context) {
     }
 
     fun card(padding: Int = 0, margin: Int = gap) = column().apply {
-        background = shape(surface, radius)
+        background = context.couiSurface(R.color.surface, radius, R.color.card_stroke)
         setPadding(context.dp(padding), context.dp(padding), context.dp(padding), context.dp(padding))
         layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = context.dp(margin) }
     }
@@ -136,7 +136,7 @@ internal class LinkViews(private val context: Context) {
         addView(icon(res, 23, accent))
         addView(space(11, 0))
         addView(column().apply {
-            addView(text(value, 20f, bold = true))
+            addView(text(value, 20f, bold = true).apply { typeface = context.couiNumberFont(medium = true) })
             addView(text(context.getString(title), 14f, muted))
         }, LinearLayout.LayoutParams(0, -2, 1f))
     }

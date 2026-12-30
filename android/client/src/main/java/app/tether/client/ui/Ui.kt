@@ -116,7 +116,7 @@ fun Context.avatar(name: String, photo: String?, sizeDp: Int = 40): View {
     }
     return TextView(this).apply {
         text = name.trim().firstOrNull { it.isLetterOrDigit() }?.let { upper(it.toString()) } ?: "#"
-        gravity = Gravity.CENTER; textSize = sizeDp / 2.6f; setTextColor(col(R.color.background))
+        gravity = Gravity.CENTER; textSize = sizeDp / 2.6f; setTextColor(col(R.color.on_accent))
         background = round(R.color.accent, sizeDp)
         layoutParams = LinearLayout.LayoutParams(dp(sizeDp), dp(sizeDp)).apply { marginEnd = dp(12) }
     }

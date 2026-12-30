@@ -144,9 +144,13 @@ class StarredActivity : Activity() {
             setPadding(dp(12), dp(6), dp(12), dp(6))
             background = android.graphics.drawable.RippleDrawable(rippleColor(R.color.text), null, null)
             val date = label(listDate(m.date), R.color.muted, 11f).apply { setPaddingRelative(dp(8), 0, dp(8), dp(2)); maxLines = 1 }
-            val body = label(m.body, if (mine) R.color.background else R.color.text, 16f).apply {
-                setPadding(dp(12), dp(8), dp(12), dp(8))
-                background = GradientDrawable().apply { cornerRadius = dp(18).toFloat(); setColor(col(if (mine) R.color.accent else R.color.surface)) }
+            val body = label(m.body, if (mine) R.color.on_accent else R.color.text, 16f).apply {
+                setPadding(dp(16), dp(10), dp(16), dp(12))
+                background = GradientDrawable().apply {
+                    cornerRadius = dp(20).toFloat()
+                    setColor(col(if (mine) R.color.bubble_out else R.color.bubble_in))
+                    if (!mine) setStroke(1, col(R.color.card_stroke))
+                }
                 textDirection = View.TEXT_DIRECTION_FIRST_STRONG; textAlignment = View.TEXT_ALIGNMENT_TEXT_START
                 maxWidth = (resources.displayMetrics.widthPixels * 0.72).toInt()
             }

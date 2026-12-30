@@ -69,13 +69,13 @@ fun Context.button(t: CharSequence, look: Look = Look.FILLED, colorId: Int = R.c
     text = t; textSize = 15f; isAllCaps = false; gravity = Gravity.CENTER
     setTypeface(typeface, android.graphics.Typeface.BOLD)
     maxLines = 2; ellipsize = TextUtils.TruncateAt.END
-    val fg = if (look == Look.FILLED) R.color.background else colorId
+    val fg = if (look == Look.FILLED) R.color.on_accent else colorId
     setTextColor(col(fg))
     background = when (look) {
-        Look.FILLED -> pressable(col(colorId), R.color.background, radiusDp = 12f)
-        Look.TONAL -> pressable(ColorStateList.valueOf(col(colorId)).withAlpha(0x2E).defaultColor, colorId, radiusDp = 12f)
-        Look.OUTLINED -> pressable(null, colorId, radiusDp = 12f, stroke = col(colorId))
-        Look.TEXT -> pressable(null, colorId, radiusDp = 12f)
+        Look.FILLED -> pressable(col(colorId), R.color.on_accent, radiusDp = 21.5f)
+        Look.TONAL -> pressable(ColorStateList.valueOf(col(colorId)).withAlpha(0x2E).defaultColor, colorId, radiusDp = 21.5f)
+        Look.OUTLINED -> pressable(null, colorId, radiusDp = 21.5f, stroke = col(colorId))
+        Look.TEXT -> pressable(null, colorId, radiusDp = 21.5f)
     }
     iconId?.let { setCompoundDrawablesRelative(icon(it, fg, 18), null, null, null); compoundDrawablePadding = dp(8) }
     minHeight = dp(48); minimumHeight = dp(48)
@@ -114,7 +114,7 @@ fun Context.iconButton(iconId: Int, description: String, colorId: Int = R.color.
 fun Context.roundAction(iconId: Int, text: String, colorId: Int = R.color.accent, checked: Boolean? = null,
                         sizeDp: Int = 64, onClick: () -> Unit): LinearLayout {
     val fill = when (checked) { null -> colorId; true -> R.color.accent; false -> R.color.surface }
-    val fg = if (checked == false) R.color.text else R.color.background
+    val fg = if (checked == false) R.color.text else R.color.on_accent
     val circle = ButtonFrame(this).apply {
         background = pressable(col(fill), fg, oval = true)
         addView(ImageView(context).apply { setImageDrawable(icon(iconId, fg)) },
@@ -189,7 +189,7 @@ class TabView(ctx: Context, iconId: Int, private val name: String, onClick: () -
     private val pill = FrameLayout(ctx)
     private val iconView = ImageView(ctx)
     private val text = ctx.label(name, R.color.muted, 12f)
-    private val badge = ctx.label("", R.color.background, 10f, bold = true)
+    private val badge = ctx.label("", R.color.on_accent, 10f, bold = true)
     private val iconRes = iconId
     private var selectedNow = false
 
@@ -233,8 +233,8 @@ class TabView(ctx: Context, iconId: Int, private val name: String, onClick: () -
 
 /** A filled round icon button (send): [colorId] circle, dark icon. */
 fun Context.fab(iconId: Int, description: String, colorId: Int = R.color.accent, sizeDp: Int = 48, onClick: () -> Unit) = ButtonFrame(this).apply {
-    background = pressable(col(colorId), R.color.background, oval = true)
-    addView(ImageView(context).apply { setImageDrawable(icon(iconId, R.color.background, 22)) }, FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER))
+    background = pressable(col(colorId), R.color.on_accent, oval = true)
+    addView(ImageView(context).apply { setImageDrawable(icon(iconId, R.color.on_accent, 22)) }, FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER))
     contentDescription = description; tooltipText = description
     layoutParams = LinearLayout.LayoutParams(dp(sizeDp), dp(sizeDp))
     isClickable = true; isFocusable = true

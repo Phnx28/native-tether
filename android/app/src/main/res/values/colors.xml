@@ -1,22 +1,30 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- VeilBridge design system: warm charcoal ground, stone accent, sage/amber/rose status tokens. -->
+<!-- ColorOS 17 (COUI 17) light palette, extracted from Phone_17.9.0.apk & Messages_17.90.0.apk. -->
 <resources>
-    <color name="accent">#D2C3B5</color>
-    <color name="background">#131212</color>
-    <color name="surface">#1C1A1A</color>
-    <color name="surface_raised">#262322</color>
-    <color name="nav_bg">#0B0B0B</color>
-    <color name="nav_active_pill">#34302E</color>
-    <color name="action">#C7B39F</color>
-    <color name="on_accent">#131212</color>
-    <color name="pill_bg">#211E1D</color>
-    <color name="text">#F5F1EC</color>
-    <color name="muted">#A79D95</color>
-    <color name="ok">#9CCFA9</color>
-    <color name="warn">#D8B77E</color>
-    <color name="bad">#D98F8F</color>
-    <color name="connected_surface">#1D2A22</color>
-    <color name="danger_surface">#321F22</color>
-    <color name="icon_bg">#131212</color>
-    <bool name="light_bars">false</bool>
+    <color name="accent">#00BD13</color>
+    <color name="accent_blue">#0080FF</color>
+    <color name="on_accent">#FFFFFF</color>
+    <color name="background">#F0F1F2</color>
+    <color name="surface">#FFFFFF</color>
+    <color name="surface_raised">#EBEBEB</color>
+    <color name="nav_bg">#FAFAFA</color>
+    <color name="nav_active_pill">#14000000</color>
+    <color name="action">#00BD13</color>
+    <color name="pill_bg">#0D000000</color>
+    <color name="divider">#1F000000</color>
+    <color name="text">#E6000000</color>
+    <color name="muted">#8A000000</color>
+    <color name="ok">#00BD13</color>
+    <color name="warn">#FF7700</color>
+    <color name="bad">#DB382C</color>
+    <color name="connected_surface">#2600BD13</color>
+    <color name="danger_surface">#26EB3B2F</color>
+    <color name="call_green">#00BD13</color>
+    <color name="call_red">#EB3B2F</color>
+    <color name="incall_bg">#0A0D0B</color>
+    <color name="incall_btn_off">#26FFFFFF</color>
+    <color name="incall_btn_on">#D9FFFFFF</color>
+    <color name="incall_btn_on_icon">#E6000000</color>
+    <color name="icon_bg">#00BD13</color>
+    <bool name="light_bars">true</bool>
 </resources>

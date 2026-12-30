@@ -53,14 +53,23 @@ class CallActivity : Activity() {
         if (android.os.Build.VERSION.SDK_INT < 27) window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or
             android.view.WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON)
         val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; setBackgroundColor(getColor(R.color.background))
+            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
+            background = android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf(android.graphics.Color.argb(0x28, 0x1A, 0x8C, 0xFF), getColor(R.color.incall_bg), getColor(R.color.incall_bg)),
+            )
             setPadding(dp(16), dp(24), dp(16), dp(24))
         }
-        title = TextView(this).apply { textSize = 30f; setTextColor(getColor(R.color.text)); gravity = Gravity.CENTER }
-        state = TextView(this).apply { textSize = 16f; setTextColor(getColor(R.color.muted)); gravity = Gravity.CENTER; setPadding(0, dp(8), 0, dp(8)) }
-        second = TextView(this).apply { textSize = 14f; setTextColor(getColor(R.color.muted)); gravity = Gravity.CENTER; setPadding(0, 0, 0, dp(8)) }
+        title = TextView(this).apply { textSize = 26f; setTypeface(typeface, android.graphics.Typeface.BOLD); setTextColor(android.graphics.Color.WHITE); gravity = Gravity.CENTER }
+        state = TextView(this).apply {
+            textSize = 16f; setTextColor(android.graphics.Color.argb(0xCC, 0xFF, 0xFF, 0xFF)); gravity = Gravity.CENTER
+            runCatching { typeface = resources.getFont(R.font.oplus_sans_number_medium) }
+            setPadding(0, dp(8), 0, dp(8))
+        }
+        second = TextView(this).apply { textSize = 14f; setTextColor(android.graphics.Color.argb(0xAA, 0xFF, 0xFF, 0xFF)); gravity = Gravity.CENTER; setPadding(0, 0, 0, dp(8)) }
         digits = TextView(this).apply {
-            textSize = 22f; setTextColor(getColor(R.color.text)); gravity = Gravity.CENTER; textDirection = View.TEXT_DIRECTION_LTR
+            textSize = 26f; setTextColor(android.graphics.Color.WHITE); gravity = Gravity.CENTER; textDirection = View.TEXT_DIRECTION_LTR
+            runCatching { typeface = resources.getFont(R.font.oplus_sans_number_regular) }
         }
         buttons = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; setPadding(0, dp(24), 0, 0) }
         portrait = android.widget.ImageView(this).apply {
@@ -277,30 +286,43 @@ class CallActivity : Activity() {
         for (v in views) addView(v)
     }
 
-    /** A main action: a coloured circle (Answer, Decline, End). */
-    private fun round(t: String, colorId: Int, size: Int = 96, onClick: () -> Unit) = Button(this).apply {
-        text = t; isAllCaps = false; textSize = if (size < 90) 13f else 15f; setTextColor(getColor(R.color.text))
-        background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(getColor(colorId)) }
-        layoutParams = LinearLayout.LayoutParams(dp(size), dp(size)).apply { marginStart = dp(10); marginEnd = dp(10) }
-        setPadding(dp(6), 0, dp(6), 0)
-        setOnClickListener { onClick(); shape = ""; soon() }
-    }
-
-    /** A call control: a dark grey circle, teal while it is on (Mute, Speaker, Hold). */
-    private fun toggle(t: String, on: Boolean, enabled: Boolean = true, onClick: () -> Unit) = Button(this).apply {
-        text = t; isAllCaps = false; textSize = 13f; isEnabled = enabled
-        setTextColor(getColor(if (on) R.color.background else if (enabled) R.color.text else R.color.muted))
-        background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(getColor(if (on) R.color.accent else R.color.surface)) }
-        layoutParams = LinearLayout.LayoutParams(dp(76), dp(76)).apply { marginStart = dp(10); marginEnd = dp(10) }
+    /** A main action: a coloured circle (Answer #00BD13, Decline/End #EB3B2F). */
+    private fun round(t: String, colorId: Int, size: Int = 70, onClick: () -> Unit) = Button(this).apply {
+        val fill = when (colorId) {
+            R.color.ok -> R.color.call_green
+            R.color.bad -> R.color.call_red
+            else -> colorId
+        }
+        text = t; isAllCaps = false; textSize = if (size < 74) 12f else 14f; setTextColor(android.graphics.Color.WHITE)
+        background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(getColor(fill)) }
+        layoutParams = LinearLayout.LayoutParams(dp(size), dp(size)).apply { marginStart = dp(12); marginEnd = dp(12) }
         setPadding(dp(4), 0, dp(4), 0)
         setOnClickListener { onClick(); shape = ""; soon() }
     }
 
-    /** A keypad key: plays the tone; the buttons stay as they are. */
+    /** A call control matching Phone_17.9.0.apk (translucent dark off, #D9FFFFFF white with dark icon on). */
+    private fun toggle(t: String, on: Boolean, enabled: Boolean = true, onClick: () -> Unit) = Button(this).apply {
+        text = t; isAllCaps = false; textSize = 12f; isEnabled = enabled
+        setTextColor(when {
+            on -> getColor(R.color.incall_btn_on_icon)
+            enabled -> android.graphics.Color.WHITE
+            else -> android.graphics.Color.argb(0x66, 0xFF, 0xFF, 0xFF)
+        })
+        background = GradientDrawable().apply {
+            shape = GradientDrawable.OVAL
+            setColor(getColor(if (on) R.color.incall_btn_on else R.color.incall_btn_off))
+        }
+        layoutParams = LinearLayout.LayoutParams(dp(68), dp(68)).apply { marginStart = dp(10); marginEnd = dp(10) }
+        setPadding(dp(4), 0, dp(4), 0)
+        setOnClickListener { onClick(); shape = ""; soon() }
+    }
+
+    /** A pill-shaped keypad key matching ColorOS 17 InCallUI DTMF. */
     private fun key(t: String, onClick: () -> Unit) = Button(this).apply {
-        text = t; isAllCaps = false; textSize = 24f; setTextColor(getColor(R.color.text))
-        background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(getColor(R.color.surface)) }
-        layoutParams = LinearLayout.LayoutParams(dp(68), dp(68)).apply { marginStart = dp(12); marginEnd = dp(12) }
+        text = t; isAllCaps = false; textSize = 24f; setTextColor(android.graphics.Color.WHITE)
+        runCatching { typeface = resources.getFont(R.font.oplus_sans_number_medium) }
+        background = GradientDrawable().apply { cornerRadius = dp(26).toFloat(); setColor(getColor(R.color.incall_btn_off)) }
+        layoutParams = LinearLayout.LayoutParams(dp(88), dp(52)).apply { marginStart = dp(6); marginEnd = dp(6) }
         setOnClickListener { onClick() }
     }
 }

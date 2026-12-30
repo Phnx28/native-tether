@@ -77,12 +77,23 @@ class ThreadActivity : Activity() {
         // A text sent into a new conversation gets its real thread id with the provider row: follow it.
         app.state.onThreadMoved = { from, to -> if (from == thread) thread = to }
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(col(R.color.background)) }
-        header = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; isBaselineAligned = false; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(16), dp(12), dp(8), dp(8)) }
-        title = label(app.displayName(address), size = 19f, bold = true).apply { setSingleLine() }
+        header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; isBaselineAligned = false; gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(8), dp(10), dp(10), dp(8))
+            setBackgroundColor(col(R.color.background))
+        }
+        header.addView(couiCircleIcon(R.drawable.ic_arrow_back_oppo, getString(R.string.back), bgId = R.color.pill_bg, sizeDp = 40, iconSizeDp = 20) { finish() }.apply {
+            (layoutParams as LinearLayout.LayoutParams).apply { marginStart = 0; marginEnd = dp(8) }
+        })
+        header.addView(avatar(app.displayName(address), app.state.photo(address), 36).apply {
+            (layoutParams as LinearLayout.LayoutParams).marginEnd = dp(10)
+        })
+        title = label(app.displayName(address), size = 18f, bold = true).apply { setSingleLine(); ellipsize = android.text.TextUtils.TruncateAt.END }
         header.addView(title.weight())
-        header.addView(iconButton(R.drawable.ic_call, getString(R.string.call), R.color.accent) { callChoosingSim(address, rememberedFor = address) })
-        header.addView(iconButton(R.drawable.ic_more_vert, getString(R.string.more_options)) { menu() })
+        header.addView(couiCircleIcon(R.drawable.ic_call, getString(R.string.call), R.color.accent, R.color.pill_bg, sizeDp = 40, iconSizeDp = 20) { callChoosingSim(address, rememberedFor = address) })
+        header.addView(couiCircleIcon(R.drawable.ic_more_vert, getString(R.string.more_options), R.color.text, R.color.pill_bg, sizeDp = 40, iconSizeDp = 20) { menu() })
         root.addView(header)
+        root.addView(View(this).apply { setBackgroundColor(col(R.color.divider)) }, LinearLayout.LayoutParams(-1, 1))
         selBar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; isBaselineAligned = false; gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(4), dp(8), dp(4), dp(4)); visibility = View.GONE
@@ -99,15 +110,22 @@ class ThreadActivity : Activity() {
             override fun onScrollStateChanged(v: android.widget.AbsListView, state: Int) {}
             override fun onScroll(v: android.widget.AbsListView, first: Int, visible: Int, total: Int) = updatePinned()
         })
-        val bar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; isBaselineAligned = false; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(8), dp(6), dp(8), dp(8)) }
+        val bar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; isBaselineAligned = false; gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(10), dp(4), dp(6), dp(4))
+            minimumHeight = dp(Coui.COMPOSE_HEIGHT)
+            background = couiSurface(R.color.compose_bg, Coui.COMPOSE_RADIUS, R.color.card_stroke)
+            elevation = dp(4).toFloat()
+        }
         // The SIM this text goes out on (dual-SIM phones only): tap to choose.
-        simButton = button("", Look.TONAL) { pickSim() }.apply {
-            textSize = 13f; setPadding(dp(14), dp(4), dp(14), dp(4))
-            layoutParams = LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dp(8) }
+        simButton = button("", Look.TONAL, colorId = R.color.accent_blue) { pickSim() }.apply {
+            textSize = 12f; minHeight = dp(34); minimumHeight = dp(34); setPadding(dp(10), dp(2), dp(10), dp(2))
+            layoutParams = LinearLayout.LayoutParams(-2, dp(34)).apply { marginEnd = dp(6) }
         }
         bar.addView(simButton)
         input = EditText(this).apply {
             hint = getString(R.string.text_message); setTextColor(col(R.color.text)); setHintTextColor(col(R.color.muted)); maxLines = 5
+            background = null; textSize = 16f; setPadding(dp(6), dp(8), dp(6), dp(8))
             setLineSpacing(dp(2).toFloat(), 1f)
             setText(initialBody?.takeIf { it.isNotBlank() } ?: app.state.draft(address))
             addTextChangedListener(object : android.text.TextWatcher {
@@ -117,14 +135,16 @@ class ThreadActivity : Activity() {
             })
         }
         bar.addView(input.weight())
-        sendButton = fab(R.drawable.ic_send, getString(R.string.send)) { send() }.apply {
-            (layoutParams as LinearLayout.LayoutParams).marginStart = dp(8)
+        sendButton = fab(R.drawable.ic_send_up, getString(R.string.send), colorId = R.color.accent_blue, sizeDp = 40) { send() }.apply {
+            (layoutParams as LinearLayout.LayoutParams).marginStart = dp(6)
             isEnabled = input.text.isNotBlank()
             // Hold Send: schedule the text (sent by the Android phone at that time).
             setOnLongClickListener { performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS); scheduleNew(); true }
         }
         bar.addView(sendButton)
-        root.addView(bar)
+        root.addView(bar, LinearLayout.LayoutParams(-1, -2).apply {
+            setMargins(dp(16), dp(6), dp(16), dp(10))
+        })
         setContentView(root)
         fitSystemBars(root)
     }
@@ -286,18 +306,22 @@ class ThreadActivity : Activity() {
             wrap.addView(android.widget.ImageView(this).apply {
                 background = GradientDrawable().apply { shape = GradientDrawable.OVAL
                     if (isPicked) setColor(col(R.color.accent)) else setStroke(dp(2), col(R.color.muted)) }
-                if (isPicked) setImageDrawable(icon(R.drawable.ic_check, R.color.background, 16))
+                if (isPicked) setImageDrawable(icon(R.drawable.ic_check, R.color.on_accent, 16))
                 scaleType = android.widget.ImageView.ScaleType.CENTER
             }, LinearLayout.LayoutParams(dp(22), dp(22)).apply { marginEnd = dp(10); bottomMargin = dp(8) })
             if (mine) wrap.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
         }
-        val r = dp(18).toFloat(); val s = dp(6).toFloat()
+        val r = dp(20).toFloat(); val s = dp(6).toFloat()
         // The corner on the sender's side is tighter where the next bubble of the run follows (as phones draw runs).
         val tail = if (item.showTime) r else s
         val radii = if (mine) floatArrayOf(r, r, r, r, tail, tail, r, r) else floatArrayOf(r, r, r, r, r, r, tail, tail)
         val body = label(m.body, BubbleColors.text(mine), 16f).apply {
-            setPadding(dp(12), dp(8), dp(12), dp(8))
-            background = GradientDrawable().apply { cornerRadii = radii; setColor(col(if (mine) R.color.accent else R.color.surface)) }
+            setPadding(dp(16), dp(10), dp(16), dp(12))
+            background = GradientDrawable().apply {
+                cornerRadii = radii
+                setColor(col(if (mine) R.color.bubble_out else R.color.bubble_in))
+                if (!mine) setStroke(1, col(R.color.card_stroke))
+            }
             // Links, e-mail addresses and phone numbers, except "numbers" that are dates, versions or amounts.
             text = android.text.SpannableString(m.body).also { sp ->
                 Linkify.addLinks(sp, Linkify.WEB_URLS or Linkify.PHONE_NUMBERS or Linkify.EMAIL_ADDRESSES)
@@ -513,7 +537,7 @@ class ThreadActivity : Activity() {
 
 /** Colours of a text bubble: ours on the accent colour, theirs on a card (the iPhone's MessagesViews does the same). */
 internal object BubbleColors {
-    fun text(mine: Boolean) = if (mine) R.color.background else R.color.text
+    fun text(mine: Boolean) = if (mine) R.color.on_accent else R.color.text
     /** Links take the text colour on our accent bubbles (the accent there would hide them), the accent on theirs. */
     fun link(mine: Boolean) = if (mine) text(true) else R.color.accent
 }

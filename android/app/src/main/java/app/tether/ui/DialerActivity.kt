@@ -110,9 +110,9 @@ class DialerActivity : Activity() {
         for ((type, title) in listOf(0 to R.string.dialer_all, 3 to R.string.dialer_missed,
             1 to R.string.call_type_in, 2 to R.string.call_type_out, 6 to R.string.call_type_blocked)) {
             val active = type == filter
-            filters.addView(text(getString(title), if (active) R.color.background else R.color.text, 14f).apply {
+            filters.addView(text(getString(title), if (active) R.color.on_accent else R.color.text, 14f).apply {
                 setPadding(dp(16), 0, dp(16), 0); gravity = Gravity.CENTER; isSelected = active
-                background = shape(if (active) R.color.accent else R.color.surface)
+                background = shape(if (active) R.color.accent else R.color.pill_bg, 20)
                 setOnClickListener {
                     filter = type; filterChips(); showRecents(recentRows, recentNames); history.scrollTo(0, 0)
                 }
@@ -145,7 +145,7 @@ class DialerActivity : Activity() {
         history = ScrollView(this).apply { addView(recents); clipToPadding = false }
         matches = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         openPad = action(R.drawable.ic_ui_dialpad, R.string.call_keypad) { showPad(true) }.apply {
-            background = shape(R.color.accent, 20); setColorFilter(getColor(R.color.background)); elevation = dp(6).toFloat()
+            background = shape(R.color.call_green, 20); setColorFilter(getColor(R.color.on_accent)); elevation = dp(6).toFloat()
         }
         root.addView(android.widget.FrameLayout(this).apply {
             addView(history)
@@ -594,10 +594,10 @@ class DialerActivity : Activity() {
     }
 
     private fun callButton(t: String, onClick: () -> Unit) = Button(this).apply {
-        text = t; isAllCaps = false; textSize = 15f; setTextColor(getColor(R.color.background)); setSingleLine()
-        setCompoundDrawablesRelativeWithIntrinsicBounds(getDrawable(R.drawable.ic_ui_call)?.mutate()?.apply { setTint(getColor(R.color.background)) }, null, null, null)
+        text = t; isAllCaps = false; textSize = 15f; setTextColor(getColor(R.color.on_accent)); setSingleLine()
+        setCompoundDrawablesRelativeWithIntrinsicBounds(getDrawable(R.drawable.ic_ui_call)?.mutate()?.apply { setTint(getColor(R.color.on_accent)) }, null, null, null)
         compoundDrawablePadding = dp(6)
-        background = shape(R.color.accent, 32)
+        background = shape(R.color.call_green, 32)
         layoutParams = LinearLayout.LayoutParams(0, dp(56), 1f).apply { setMargins(dp(6), dp(6), dp(6), dp(6)) }
         minWidth = dp(96); setPadding(dp(16), 0, dp(16), 0)
         setOnClickListener { onClick() }

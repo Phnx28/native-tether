@@ -38,8 +38,19 @@ class CallActivity : Activity() {
         super.onCreate(savedInstanceState)
         setShowWhenLocked(true); setTurnScreenOn(true)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL; setPadding(dp(24), dp(48), dp(24), dp(32)); setBackgroundColor(col(R.color.background)) }
+        root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(dp(20), dp(48), dp(20), dp(28))
+            background = couiIncallBackground()
+        }
         setContentView(root)
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
+            window.insetsController?.setSystemBarsAppearance(
+                0,
+                android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS,
+            )
+        }
         fitSystemBars(root)
         handle(intent)
         // A call is starting: ask for the microphone again if it is still refused (Android stops showing the question
@@ -107,9 +118,30 @@ class CallActivity : Activity() {
         c.connectedAt?.let { lastCallConnectedAt = it }
         if (c.state != "ringing" && c.endTone == null) app.notifier.showOngoingCall(c.local)
         root.removeAllViews()
-        if (!showKeys) root.addView(avatar(c.name ?: app.format(c.number), app.state.photo(c.number), 84))
-        root.addView(label(c.name ?: app.format(c.number), size = 30f, bold = true).apply { gravity = Gravity.CENTER; textAlignment = View.TEXT_ALIGNMENT_CENTER })
-        if (c.name != null) root.addView(label(app.format(c.number), R.color.muted, 16f).apply { gravity = Gravity.CENTER; textAlignment = View.TEXT_ALIGNMENT_CENTER })
+        root.background = couiIncallBackground(
+            ringing = c.state == "ringing" && c.incoming,
+            ended = c.endTone != null || c.state == "ended",
+        )
+        if (!showKeys) {
+            root.addView(avatar(c.name ?: app.format(c.number), app.state.photo(c.number), Coui.CALL_AVATAR_SIZE).apply {
+                (layoutParams as LinearLayout.LayoutParams).apply {
+                    marginEnd = 0
+                    topMargin = dp(24)
+                    bottomMargin = dp(18)
+                }
+            })
+        }
+        root.addView(label(c.name ?: app.format(c.number), size = 26f, bold = true).apply {
+            setTextColor(android.graphics.Color.WHITE)
+            gravity = Gravity.CENTER
+            textAlignment = View.TEXT_ALIGNMENT_CENTER
+        })
+        if (c.name != null) root.addView(label(app.format(c.number), size = 14f).apply {
+            setTextColor(android.graphics.Color.argb(0xB8, 0xFF, 0xFF, 0xFF))
+            gravity = Gravity.CENTER
+            textAlignment = View.TEXT_ALIGNMENT_CENTER
+            setPadding(0, dp(4), 0, 0)
+        })
         val sim = app.state.simName(c.sub)
         val stateText = when (c.state) {
             "ringing" -> getString(R.string.incoming_call)
@@ -118,7 +150,13 @@ class CallActivity : Activity() {
             "ended" -> getString(if (c.endTone == CallEndTone.BUSY) R.string.call_busy else R.string.err_call_failed)
             else -> c.connectedAt?.let { val s = ((System.currentTimeMillis() - it) / 1000).coerceAtLeast(0); "%d:%02d".format(s / 60, s % 60) } ?: getString(R.string.call_active)
         }
-        root.addView(label(listOfNotNull(stateText, sim).joinToString(" · "), R.color.muted, 16f).apply { gravity = Gravity.CENTER; textAlignment = View.TEXT_ALIGNMENT_CENTER; setPadding(0, dp(8), 0, dp(32)) })
+        root.addView(label(listOfNotNull(stateText, sim).joinToString(" · "), size = 16f).apply {
+            setTextColor(android.graphics.Color.argb(0xCC, 0xFF, 0xFF, 0xFF))
+            typeface = couiNumberFont(medium = true)
+            gravity = Gravity.CENTER
+            textAlignment = View.TEXT_ALIGNMENT_CENTER
+            setPadding(0, dp(10), 0, dp(28))
+        })
         val helper = app.state.status?.optJSONObject("helper")
         if (CallAudioNotice.forCall(c.state, helper?.optString("state"), helper?.optString("why"), helper?.optString("noCallAudio")) == CallAudioNotice.NEEDS_WIFI)
             // The Android phone's audio helper is down and cannot start without Wi-Fi: the call has no audio at all.
@@ -127,8 +165,10 @@ class CallActivity : Activity() {
             // Busy / failed: its tone plays for a few seconds; End stops it at once.
             root.addView(View(this), LinearLayout.LayoutParams(1, 0, 1f))
             root.addView(actionRow(
-                roundAction(R.drawable.ic_call_end, getString(R.string.end_call), R.color.bad, sizeDp = 72) { app.telecom.connection(c.local)?.onDisconnect() ?: app.calls.performEnd(c.local) },
-            ).apply { setPadding(0, dp(16), 0, 0) })
+                couiIncallAction(R.drawable.ic_call_end, getString(R.string.end_call), solidColorId = R.color.call_red, sizeDp = Coui.CALL_END_SIZE) {
+                    app.telecom.connection(c.local)?.onDisconnect() ?: app.calls.performEnd(c.local)
+                },
+            ).apply { setPadding(0, dp(16), 0, dp(12)) })
             updateProximity(null)
             return
         }
@@ -144,8 +184,8 @@ class CallActivity : Activity() {
         if (c.state == "ringing" && c.incoming) {
             root.addView(View(this), LinearLayout.LayoutParams(1, 0, 1f))
             root.addView(actionRow(
-                roundAction(R.drawable.ic_call_end, getString(R.string.decline), R.color.bad, sizeDp = 72) { conn?.onReject() ?: app.calls.performEnd(c.local) },
-                roundAction(R.drawable.ic_call, getString(R.string.answer), R.color.ok, sizeDp = 72) { conn?.onAnswer() },
+                couiIncallAction(R.drawable.ic_call_end, getString(R.string.decline), solidColorId = R.color.call_red, sizeDp = Coui.CALL_END_SIZE) { conn?.onReject() ?: app.calls.performEnd(c.local) },
+                couiIncallAction(R.drawable.ic_call, getString(R.string.answer), solidColorId = R.color.call_green, sizeDp = Coui.CALL_END_SIZE) { conn?.onAnswer() },
             ))
             root.addView(answerSwipe {
                 if (app.calls.calls.any { it.local == c.local && it.state == "ringing" }) conn?.onAnswer()
@@ -154,11 +194,13 @@ class CallActivity : Activity() {
             return
         }
         if (showKeys) {
+            val keys = listOf("1" to "", "2" to "ABC", "3" to "DEF", "4" to "GHI", "5" to "JKL", "6" to "MNO", "7" to "PQRS", "8" to "TUV", "9" to "WXYZ", "*" to "", "0" to "+", "#" to "")
             val grid = GridLayout(this).apply { columnCount = 3; layoutDirection = View.LAYOUT_DIRECTION_LTR }
-            for (k in listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "*", "0", "#")) grid.addView(dialKey(k, null, 64) {
+            for ((k, sub) in keys) grid.addView(couiDialKey(k, sub, heightDp = 52, translucent = true) {
                 app.calls.performDtmf(c.local, k)
-            }, GridLayout.LayoutParams().apply { width = dp(64); height = dp(64); setMargins(dp(12), dp(6), dp(12), dp(6)) })
-            // Its own width, so the column centres it: a full-width GridLayout keeps its keys at the left (#29).
+            }, GridLayout.LayoutParams().apply {
+                width = dp(92); height = dp(52); setMargins(dp(5), dp(5), dp(5), dp(5))
+            })
             root.addView(grid, LinearLayout.LayoutParams(-2, -2))
         }
         root.addView(View(this), LinearLayout.LayoutParams(1, 0, 1f))
@@ -172,15 +214,17 @@ class CallActivity : Activity() {
         }
         val muted = app.audio.muted
         val canHold = app.calls.cidOf(c.local) != null
-        root.addView(actionRow(*listOfNotNull(
-            roundAction(if (muted) R.drawable.ic_mic_off else R.drawable.ic_mic, getString(R.string.mute_mic), checked = muted) { app.telecom.setMuted(!muted) },
-            roundAction(routeIcon, getString(routeName), checked = route != CallAudioState.ROUTE_EARPIECE) { nextRoute(audio) },
-            roundAction(R.drawable.ic_dialpad, getString(R.string.keypad), checked = showKeys) { showKeys = !showKeys; render() },
-            if (canHold) roundAction(R.drawable.ic_pause, getString(R.string.hold), checked = c.held) { if (c.held) conn?.onUnhold() else conn?.onHold() } else null,
-        ).toTypedArray()))
+        val controls = listOfNotNull(
+            couiIncallAction(if (muted) R.drawable.ic_mic_off else R.drawable.ic_mic, getString(R.string.mute_mic), checked = muted) { app.telecom.setMuted(!muted) },
+            couiIncallAction(R.drawable.ic_dialpad, getString(R.string.keypad), checked = showKeys) { showKeys = !showKeys; render() },
+            couiIncallAction(routeIcon, getString(routeName), checked = route != CallAudioState.ROUTE_EARPIECE) { nextRoute(audio) },
+            if (canHold) couiIncallAction(R.drawable.ic_pause, getString(R.string.hold), checked = c.held) { if (c.held) conn?.onUnhold() else conn?.onHold() } else null,
+        )
+        root.addView(actionRow(*controls.take(3).toTypedArray()))
+        if (controls.size > 3) root.addView(actionRow(*controls.drop(3).toTypedArray()).apply { setPadding(0, dp(12), 0, 0) })
         root.addView(actionRow(
-            roundAction(R.drawable.ic_call_end, getString(R.string.end_call), R.color.bad, sizeDp = 72) { conn?.onDisconnect() ?: app.calls.performEnd(c.local) },
-        ).apply { setPadding(0, dp(16), 0, 0) })
+            couiIncallAction(R.drawable.ic_call_end, getString(R.string.end_call), solidColorId = R.color.call_red, sizeDp = Coui.CALL_END_SIZE) { conn?.onDisconnect() ?: app.calls.performEnd(c.local) },
+        ).apply { setPadding(0, dp(22), 0, dp(10)) })
         updateProximity(route)
     }
 

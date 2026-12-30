@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Extracted from ColorOS 17 Messages_17.90.0.apk (mms_bg_send_message_normal.xml inner up-arrow). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:pathData="M12,6.5L12,17.5M7.2,11.2L12,6.4L16.8,11.2"
+        android:strokeColor="@color/on_accent"
+        android:strokeWidth="2.1"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+</vector>
