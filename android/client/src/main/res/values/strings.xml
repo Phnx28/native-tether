@@ -373,4 +373,7 @@
     <string name="recent_all">All</string>
     <string name="recent_empty">No matching calls</string>
     <string name="a11y_mms_desc">Shows a floating Send pill inside Oppo Messages threads so you can send SMS through your linked SIM phone.</string>
+    <string name="shortcut_new_sms">New SMS</string>
+    <string name="qs_new_sms">New SMS (SIM)</string>
+    <string name="call_ended">Call ended</string>
 </resources>

@@ -85,7 +85,7 @@ class MainActivity : Activity() {
         root.addView(banner)
         content = FrameLayout(this)
         root.addView(content, LinearLayout.LayoutParams(-1, 0, 1f))
-        val bar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; isBaselineAligned = false; setBackgroundColor(col(R.color.surface)); setPadding(0, dp(6), 0, dp(6)) }
+        val bar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; isBaselineAligned = false; setBackgroundColor(col(R.color.nav_bg)); setPadding(0, dp(6), 0, dp(6)) }
         TAB_NAMES.forEachIndexed { i, name ->
             val t = TabView(this, TAB_ICONS[i], getString(name)) { select(i) }
             tabs += t
@@ -252,6 +252,7 @@ class MainActivity : Activity() {
             l
         }
         val first = lv.firstVisiblePosition; val top = lv.getChildAt(0)?.top ?: 0
+        lv.isFastScrollEnabled = (tab == TAB_CONTACTS)
         lv.adapter = rows   // rows are built as they scroll into view
         lv.setSelectionFromTop(first, top)
         lv.setOnItemClickListener { _, _, pos, _ -> onClick?.invoke(pos) }
@@ -472,6 +473,9 @@ class MainActivity : Activity() {
         return LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             background = android.graphics.drawable.RippleDrawable(rippleColor(R.color.text), body, mask)
+            if (!picking && c.num.isNotBlank()) attachRowSwipe(
+                onSwipeRight = { callChoosingSim(c.num, rememberedFor = c.num) },
+            )
             // A thin line between the lines of a card (not above its first).
             if (item.pos == RecentsLayout.Pos.MIDDLE || item.pos == RecentsLayout.Pos.LAST)
                 addView(View(context).apply { setBackgroundColor(col(R.color.background)) }, LinearLayout.LayoutParams(-1, dp(1)).apply { marginStart = dp(48) })
@@ -500,9 +504,9 @@ class MainActivity : Activity() {
                     setPadding(0, dp(3), 0, 0)
                     addView(android.widget.ImageView(context).apply { setImageDrawable(icon(iconId, iconColor, 15)) },
                         LinearLayout.LayoutParams(dp(16),dp(16)).apply { marginEnd = dp(4) })
-                    sim?.let { addView(label(it, R.color.muted, 11f).apply {
-                        maxWidth = dp(74); setSingleLine(); ellipsize = android.text.TextUtils.TruncateAt.END
-                        setPadding(dp(5), 0, dp(5), 0); background = GradientDrawable().apply { cornerRadius = dp(6).toFloat(); setStroke(dp(1), col(R.color.muted)); alpha = 120 }
+                    sim?.let { addView(label(it, R.color.accent, 11f).apply {
+                        maxWidth = dp(78); setSingleLine(); ellipsize = android.text.TextUtils.TruncateAt.END
+                        setPadding(dp(6), dp(1), dp(6), dp(1)); background = GradientDrawable().apply { cornerRadius = dp(6).toFloat(); setColor(col(R.color.pill_bg)) }
                     }, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dp(6) }) }
                     addView(label(duration ?: kind, R.color.muted, 13f).apply { setPadding(0, 0, 0, 0); if (duration != null) textDirection = View.TEXT_DIRECTION_LTR })
                 })
@@ -694,7 +698,20 @@ class MainActivity : Activity() {
         // Under the call buttons: carrier codes (USSD) on the Android phone's SIM, and adding the number to contacts.
         keypadUssd = button(getString(R.string.ussd_button), Look.TONAL, iconId = R.drawable.ic_dialpad) { openUssd(number.toString(), null) }
         keypadAdd = button(getString(R.string.add_contact), Look.TEXT, iconId = R.drawable.ic_person_add) { editContact(null, number.toString()) }
-        box.addView(keypadUssd, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(8) })
+        val ussdRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            listOf("*141#", "*140#", "*555*1*2#").forEach { code ->
+                addView(button(code, Look.TONAL) { openUssd(code, null) }.apply {
+                    textSize = 12f
+                    minHeight = dp(36)
+                    minimumHeight = dp(36)
+                    setPadding(dp(12), dp(2), dp(12), dp(2))
+                })
+            }
+        }
+        box.addView(ussdRow, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(6) })
+        box.addView(keypadUssd, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(6) })
         box.addView(keypadAdd, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(4) })
         box.gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
         return ScrollView(this).apply { isFillViewport = true; addView(box) }
@@ -848,7 +865,14 @@ class MainActivity : Activity() {
             toggleChat(convs[pos].thread)
         }, below = if (fresh) android.widget.HorizontalScrollView(this).apply {
             isHorizontalScrollBarEnabled = false; addView(chips) } else null) { pos ->
-            if (pickedChats != null) toggleChat(convs[pos].thread) else openThread(convs[pos].address, convs[pos].thread)
+            val conv = convs[pos]
+            if (pickedChats != null) toggleChat(conv.thread)
+            else {
+                val focusId = if (query.length > 1) byThread[conv.thread].orEmpty()
+                    .filter { Search.fold(it.body).contains(Search.fold(query)) }
+                    .maxByOrNull { it.date }?.id else null
+                openThread(conv.address, conv.thread, focusId)
+            }
         }
         chatSelectionBar(convs)
     }
@@ -1085,6 +1109,12 @@ class MainActivity : Activity() {
         return LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             addView(line)
+            if (!picking) attachRowSwipe(
+                onSwipeRight = { callChoosingSim(c.address, rememberedFor = c.address) },
+                onSwipeLeft = {
+                    if (unread) app.state.markRead(c.thread) else app.state.markUnread(c.thread)
+                },
+            )
             // A grey line, clearly there but quieter than the text.
             if (!last) addView(View(context).apply { setBackgroundColor(android.content.res.ColorStateList.valueOf(col(R.color.muted)).withAlpha(0x55).defaultColor) },
                 LinearLayout.LayoutParams(-1, dp(1)).apply { marginStart = dp(4 + 48 + 14) })
@@ -1096,9 +1126,18 @@ class MainActivity : Activity() {
 
 
 
-    private fun openThread(address: String, thread: Long? = null) {
-        startActivity(Intent(this, ThreadActivity::class.java).putExtra(ThreadActivity.EXTRA_ADDRESS, address)
-            .putExtra(ThreadActivity.EXTRA_THREAD, thread ?: app.state.threadFor(address) ?: Long.MIN_VALUE))
+    private fun openThread(address: String, thread: Long? = null, focusId: Long? = null) {
+        val intent = Intent(this, ThreadActivity::class.java)
+            .putExtra(ThreadActivity.EXTRA_ADDRESS, address)
+            .putExtra(ThreadActivity.EXTRA_THREAD, thread ?: app.state.threadFor(address) ?: Long.MIN_VALUE)
+        focusId?.let { intent.putExtra(ThreadActivity.EXTRA_FOCUS, it) }
+        startActivity(intent)
+        if (android.os.Build.VERSION.SDK_INT >= 34) {
+            overrideActivityTransition(OVERRIDE_TRANSITION_OPEN, R.anim.slide_in_right, R.anim.slide_out_left)
+        } else {
+            @Suppress("DEPRECATION")
+            overridePendingTransition(R.anim.slide_in_right, R.anim.slide_out_left)
+        }
     }
 
     private fun copy(t: String) {

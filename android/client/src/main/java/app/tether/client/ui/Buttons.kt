@@ -72,10 +72,10 @@ fun Context.button(t: CharSequence, look: Look = Look.FILLED, colorId: Int = R.c
     val fg = if (look == Look.FILLED) R.color.background else colorId
     setTextColor(col(fg))
     background = when (look) {
-        Look.FILLED -> pressable(col(colorId), R.color.background)
-        Look.TONAL -> pressable(ColorStateList.valueOf(col(colorId)).withAlpha(0x2E).defaultColor, colorId)
-        Look.OUTLINED -> pressable(null, colorId, stroke = col(colorId))
-        Look.TEXT -> pressable(null, colorId)
+        Look.FILLED -> pressable(col(colorId), R.color.background, radiusDp = 12f)
+        Look.TONAL -> pressable(ColorStateList.valueOf(col(colorId)).withAlpha(0x2E).defaultColor, colorId, radiusDp = 12f)
+        Look.OUTLINED -> pressable(null, colorId, radiusDp = 12f, stroke = col(colorId))
+        Look.TEXT -> pressable(null, colorId, radiusDp = 12f)
     }
     iconId?.let { setCompoundDrawablesRelative(icon(it, fg, 18), null, null, null); compoundDrawablePadding = dp(8) }
     minHeight = dp(48); minimumHeight = dp(48)
@@ -218,7 +218,7 @@ class TabView(ctx: Context, iconId: Int, private val name: String, onClick: () -
         text.setTextColor(context.col(if (selected) R.color.text else R.color.muted))
         text.setTypeface(null, if (selected) android.graphics.Typeface.BOLD else android.graphics.Typeface.NORMAL)
         pill.background = if (selected) GradientDrawable().apply {
-            cornerRadius = context.dp(15).toFloat(); setColor(context.col(R.color.accent)); alpha = 0x38
+            cornerRadius = context.dp(14).toFloat(); setColor(context.col(R.color.nav_active_pill))
         } else null
         this.badge.visibility = if (badge > 0) View.VISIBLE else View.GONE
         this.badge.text = if (badge > 99) "99+" else badge.toString()

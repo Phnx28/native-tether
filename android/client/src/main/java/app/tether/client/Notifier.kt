@@ -141,8 +141,44 @@ class Notifier(private val app: ClientApp) {
         nm.notify(TAG_CALL, local.hashCode(), n)
     }
 
+    fun showOngoingCall(local: String) {
+        val c = app.calls.calls.firstOrNull { it.local == local } ?: return
+        val who = c.name ?: app.displayName(c.number)
+        val sim = app.state.simName(c.sub)
+        val open = pi(Intent(app, CallActivity::class.java).putExtra(CallActivity.EXTRA_LOCAL, local).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), local.hashCode() + 10)
+        val end = br(ACTION_DECLINE, local.hashCode() + 11) { putExtra(CallActivity.EXTRA_LOCAL, local) }
+        val photo = app.deviceContacts.photoBitmap(c.number)
+        val person = Person.Builder().setName(who).setImportant(true)
+            .apply { photo?.let { setIcon(android.graphics.drawable.Icon.createWithBitmap(it)) } }
+            .build()
+        val stateLabel = when (c.state) {
+            "holding" -> app.getString(R.string.call_on_hold)
+            "dialing", "connecting" -> app.getString(R.string.call_dialing)
+            else -> app.getString(R.string.call_active)
+        }
+        val b = Notification.Builder(app, CH_ONGOING)
+            .setSmallIcon(R.drawable.ic_call)
+            .setContentTitle(who)
+            .setContentText(listOfNotNull(stateLabel, sim).joinToString(" · "))
+            .setCategory(Notification.CATEGORY_CALL)
+            .setOngoing(true)
+            .setContentIntent(open)
+            .apply {
+                photo?.let { setLargeIcon(it) }
+                c.connectedAt?.let { setUsesChronometer(true); setWhen(it); setShowWhen(true) }
+                if (Build.VERSION.SDK_INT >= 31) {
+                    setStyle(Notification.CallStyle.forOngoingCall(person, end))
+                } else {
+                    addAction(Notification.Action.Builder(null, app.getString(R.string.end_call), end).build())
+                }
+            }
+        nm.notify(TAG_ONGOING_CALL, local.hashCode(), b.build())
+    }
+
+    fun cancelOngoingCall(local: String) = nm.cancel(TAG_ONGOING_CALL, local.hashCode())
+
     fun silenceIncoming(local: String) = showIncomingCall(local, silent = true)
-    fun cancelIncoming(local: String) = nm.cancel(TAG_CALL, local.hashCode())
+    fun cancelIncoming(local: String) { nm.cancel(TAG_CALL, local.hashCode()); nm.cancel(TAG_ONGOING_CALL, local.hashCode()) }
 
     fun showMissedCall(c: CallEntry, from: String, sim: String?) {
         val call = br(ACTION_CALL_BACK, c.id.toInt()) { putExtra(EXTRA_NUMBER, c.num); c.sub?.let { putExtra(EXTRA_SUB, it) } }
@@ -189,7 +225,10 @@ class Notifier(private val app: ClientApp) {
         val list = shown.getOrPut(m.thread) { ArrayList() }
         if (list.none { it.id == m.id }) list.add(m)
         val me = Person.Builder().setName(app.getString(R.string.me)).build()
-        val sender = Person.Builder().setName(from).setKey(m.addr).build()
+        val photo = app.deviceContacts.photoBitmap(m.addr)
+        val sender = Person.Builder().setName(from).setKey(m.addr)
+            .apply { photo?.let { setIcon(android.graphics.drawable.Icon.createWithBitmap(it)) } }
+            .build()
         val shortcut = conversationShortcut(m, from, sender)
         val style = Notification.MessagingStyle(me).setConversationTitle(sim?.let { "$from · $it" })
         list.takeLast(8).forEach { style.addMessage(it.body, it.date, sender) }
@@ -199,14 +238,18 @@ class Notifier(private val app: ClientApp) {
             br(ACTION_REPLY, m.thread.toInt(), mutable = true) { putExtra(EXTRA_THREAD, m.thread); putExtra(EXTRA_NUMBER, m.addr); m.sub?.let { putExtra(EXTRA_SUB, it) } })
             .addRemoteInput(RemoteInput.Builder(KEY_REPLY).setLabel(app.getString(R.string.reply)).build()).build()
         val read = Notification.Action.Builder(null, app.getString(R.string.mark_read), br(ACTION_READ, m.thread.toInt()) { putExtra(EXTRA_THREAD, m.thread) }).build()
+        val code = m.verificationCode()
         nm.notify(TAG_SMS, m.thread.toInt(), Notification.Builder(app, CH_SMS)
             .setSmallIcon(R.drawable.ic_tether)
             .setStyle(style)
             .setCategory(Notification.CATEGORY_MESSAGE)
-            .apply { shortcut?.let { setShortcutId(it) } }
+            .apply {
+                photo?.let { setLargeIcon(it) }
+                shortcut?.let { setShortcutId(it) }
+            }
             .setContentIntent(open)
             .apply {
-                if (m.verificationCode() != null) {
+                if (code != null) {
                     val copy = br(ACTION_COPY_CODE, 0) {
                         // Extras don't distinguish PendingIntents, including new codes in the same conversation.
                         identifier = "${m.id}:${m.date}"
@@ -281,7 +324,7 @@ class Notifier(private val app: ClientApp) {
 
     companion object {
         const val CH_LINK = "link"; const val CH_CALLS = "calls"; const val CH_ONGOING = "ongoing"; const val CH_SMS = "messages"; const val CH_MISSED = "missed"; const val CH_BATTERY = "battery"
-        const val TAG_CALL = "call"; const val TAG_SMS = "sms"; const val TAG_MISSED = "missed"; const val TAG_REMOTE = "remote"; const val TAG_BATTERY = "battery"; const val GROUP_BATTERY = "battery"
+        const val TAG_CALL = "call"; const val TAG_ONGOING_CALL = "call_ongoing"; const val TAG_SMS = "sms"; const val TAG_MISSED = "missed"; const val TAG_REMOTE = "remote"; const val TAG_BATTERY = "battery"; const val GROUP_BATTERY = "battery"
         const val TAG_SUMMARY = "summary"; const val GROUP_MISSED = "missed"; const val GROUP_SMS = "sms"
         private const val PREF_BATTERY = "battery_alert"; private const val PREF_BATTERY_STEP = "battery_alert_step"
         const val ACTION_TAKE = "app.tether.client.TAKE"; const val EXTRA_CID = "cid"

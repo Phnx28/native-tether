@@ -31,6 +31,8 @@ class CallActivity : Activity() {
     private var showKeys = false
     private var proximity: PowerManager.WakeLock? = null
     private var seenCall = false
+    private var lastCallNumber: String? = null
+    private var lastCallConnectedAt: Long? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -84,9 +86,26 @@ class CallActivity : Activity() {
 
     private fun render() {
         val c = current()
-        if (c == null) { if (seenCall || app.calls.calls.isEmpty()) { updateProximity(null); finish() }; return }
+        if (c == null) {
+            if (seenCall) {
+                local?.let { app.notifier.cancelOngoingCall(it) }
+                val dur = lastCallConnectedAt?.let { ((System.currentTimeMillis() - it) / 1000).coerceAtLeast(0) }
+                if (dur != null && lastCallNumber != null) {
+                    android.widget.Toast.makeText(
+                        this,
+                        "${getString(R.string.call_ended)} · %d:%02d".format(dur / 60, dur % 60),
+                        android.widget.Toast.LENGTH_SHORT,
+                    ).show()
+                }
+            }
+            if (seenCall || app.calls.calls.isEmpty()) { updateProximity(null); finish() }
+            return
+        }
         seenCall = true
         local = c.local
+        lastCallNumber = c.number
+        c.connectedAt?.let { lastCallConnectedAt = it }
+        if (c.state != "ringing" && c.endTone == null) app.notifier.showOngoingCall(c.local)
         root.removeAllViews()
         if (!showKeys) root.addView(avatar(c.name ?: app.format(c.number), app.state.photo(c.number), 84))
         root.addView(label(c.name ?: app.format(c.number), size = 30f, bold = true).apply { gravity = Gravity.CENTER; textAlignment = View.TEXT_ALIGNMENT_CENTER })
@@ -187,9 +206,27 @@ class CallActivity : Activity() {
         }
     }
 
-    /** Earpiece → speaker → Bluetooth / wired (whatever is there) → earpiece. */
+    /** One-tap route picker when Bluetooth / wired headset is attached; otherwise toggles Earpiece ↔ Speaker. */
     private fun nextRoute(s: CallAudioState?) {
-        nextAudioRoute(s?.supportedRouteMask, s?.route)?.let { app.telecom.setRoute(it) }
+        val mask = s?.supportedRouteMask ?: return
+        val choices = buildList {
+            if (mask and CallAudioState.ROUTE_EARPIECE != 0) add(CallAudioState.ROUTE_EARPIECE to getString(R.string.route_earpiece))
+            if (mask and CallAudioState.ROUTE_SPEAKER != 0) add(CallAudioState.ROUTE_SPEAKER to getString(R.string.route_speaker))
+            if (mask and CallAudioState.ROUTE_BLUETOOTH != 0) add(CallAudioState.ROUTE_BLUETOOTH to getString(R.string.route_bluetooth))
+            if (mask and CallAudioState.ROUTE_WIRED_HEADSET != 0) add(CallAudioState.ROUTE_WIRED_HEADSET to getString(R.string.route_wired))
+        }
+        if (choices.size > 2) {
+            val idx = choices.indexOfFirst { it.first == s.route }.coerceAtLeast(0)
+            android.app.AlertDialog.Builder(this)
+                .setSingleChoiceItems(choices.map { it.second }.toTypedArray(), idx) { d, w ->
+                    app.telecom.setRoute(choices[w].first)
+                    d.dismiss()
+                }
+                .setNegativeButton(android.R.string.cancel, null)
+                .show()
+            return
+        }
+        nextAudioRoute(s.supportedRouteMask, s.route)?.let { app.telecom.setRoute(it) }
     }
 
     /** Screen off at the ear while the call is on the earpiece (not on speaker or a headset). */

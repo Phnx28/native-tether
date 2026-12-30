@@ -20,6 +20,7 @@ import app.tether.client.link.LinkEvents
 import app.tether.client.link.LinkJournal
 import app.tether.client.link.LinkService
 import app.tether.client.shizuku.ShizukuBridge
+import app.tether.client.sync.DeviceContacts
 import app.tether.client.sync.SmsProviderSync
 import app.tether.client.model.ClientCore
 import app.tether.client.model.ClientHello
@@ -64,6 +65,7 @@ class ClientApp : Application(), LinkEvents {
     lateinit var notifier: Notifier; private set
     lateinit var shizuku: ShizukuBridge; private set
     lateinit var smsSync: SmsProviderSync; private set
+    lateinit var deviceContacts: DeviceContacts; private set
     /** The Messages chips: chats moved to a category by hand, and the user's folders (kept on this phone only). */
     val chatSort by lazy {
         val prefs = getSharedPreferences("chats", MODE_PRIVATE)
@@ -96,6 +98,7 @@ class ClientApp : Application(), LinkEvents {
         audio = CallAudio(send = { link.sendAudio(it) }, log = { journal.add(it) }, hasMicPermission = { hasMicPermission() }, onMic = { changed() }, requireMicForeground = Build.VERSION.SDK_INT >= 30)
         telecom = TelecomBridge(this)
         shizuku = ShizukuBridge(this)
+        deviceContacts = DeviceContacts(this)
         smsSync = SmsProviderSync(
             ctx = this,
             shizuku = shizuku,
@@ -220,7 +223,7 @@ class ClientApp : Application(), LinkEvents {
         return StringBuilder().appendCodePoint(LRI).append(f).appendCodePoint(PDI).toString()
     }
 
-    fun displayName(number: String) = state.name(number) ?: format(number)
+    fun displayName(number: String) = deviceContacts.nameFor(number) ?: state.name(number) ?: format(number)
 
     // ------------------------------------------------------------------ effects of the synced state
 

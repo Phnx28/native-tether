@@ -57,7 +57,20 @@ class ThreadActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        address = intent.getStringExtra(EXTRA_ADDRESS) ?: run { finish(); return }
+        val uriAddr = intent?.data?.schemeSpecificPart?.substringBefore('?')?.trim().orEmpty()
+        val extraAddr = intent.getStringExtra(EXTRA_ADDRESS).orEmpty()
+        val initialBody = intent.getStringExtra("sms_body") ?: intent.getStringExtra(android.content.Intent.EXTRA_TEXT)
+        val resolvedAddr = extraAddr.ifBlank { uriAddr }
+        if (resolvedAddr.isBlank()) {
+            // Opened via New SMS shortcut / Share sheet / QS tile without a recipient: jump to Messages tab.
+            val i = android.content.Intent(this, MainActivity::class.java)
+                .putExtra(MainActivity.EXTRA_TAB, MainActivity.TAB_MESSAGES)
+            if (!initialBody.isNullOrBlank()) i.putExtra(android.content.Intent.EXTRA_TEXT, initialBody)
+            startActivity(i)
+            finish()
+            return
+        }
+        address = resolvedAddr
         thread = intent.getLongExtra(EXTRA_THREAD, Long.MIN_VALUE).takeIf { it != Long.MIN_VALUE } ?: app.state.threadFor(address) ?: Long.MIN_VALUE
         sub = app.state.preferredSim(address, app.textSim)
         focus = intent.getLongExtra(EXTRA_FOCUS, Long.MIN_VALUE).takeIf { it != Long.MIN_VALUE }
@@ -95,7 +108,8 @@ class ThreadActivity : Activity() {
         bar.addView(simButton)
         input = EditText(this).apply {
             hint = getString(R.string.text_message); setTextColor(col(R.color.text)); setHintTextColor(col(R.color.muted)); maxLines = 5
-            setText(app.state.draft(address))
+            setLineSpacing(dp(2).toFloat(), 1f)
+            setText(initialBody?.takeIf { it.isNotBlank() } ?: app.state.draft(address))
             addTextChangedListener(object : android.text.TextWatcher {
                 override fun beforeTextChanged(t: CharSequence?, a: Int, b: Int, c: Int) {}
                 override fun onTextChanged(t: CharSequence?, a: Int, b: Int, c: Int) {}
@@ -128,6 +142,16 @@ class ThreadActivity : Activity() {
         app.appVisible = false
         if (app.state.openThread == thread) app.state.openThread = null
         super.onPause()
+    }
+
+    override fun finish() {
+        super.finish()
+        if (android.os.Build.VERSION.SDK_INT >= 34) {
+            overrideActivityTransition(OVERRIDE_TRANSITION_CLOSE, R.anim.slide_in_left, R.anim.slide_out_right)
+        } else {
+            @Suppress("DEPRECATION")
+            overridePendingTransition(R.anim.slide_in_left, R.anim.slide_out_right)
+        }
     }
 
     override fun onDestroy() { if (app.state.onThreadMoved != null) app.state.onThreadMoved = null; super.onDestroy() }

@@ -11,6 +11,7 @@ import android.os.Looper
 import android.provider.Telephony
 import app.tether.client.shizuku.ShizukuBridge
 import app.tether.core.Sms
+import app.tether.core.numberKey
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
@@ -80,7 +81,36 @@ class SmsProviderSync(
         }
     }
 
+    private fun findExistingLocalId(m: Sms): Long? {
+        val targetKey = numberKey(m.addr)
+        val lo = (m.date - 5_000L).toString()
+        val hi = (m.date + 5_000L).toString()
+        return runCatching {
+            ctx.contentResolver.query(
+                Telephony.Sms.CONTENT_URI,
+                arrayOf(Telephony.Sms._ID, Telephony.Sms.ADDRESS, Telephony.Sms.BODY),
+                "${Telephony.Sms.DATE} BETWEEN ? AND ? AND ${Telephony.Sms.TYPE}=?",
+                arrayOf(lo, hi, m.box.toString()),
+                null,
+            )?.use { c ->
+                while (c.moveToNext()) {
+                    val addr = c.getString(1).orEmpty()
+                    val body = c.getString(2).orEmpty()
+                    if (body == m.body && (numberKey(addr) == targetKey || addr == m.addr)) {
+                        return@use c.getLong(0)
+                    }
+                }
+                null
+            }
+        }.getOrNull()
+    }
+
     private fun insertRow(m: Sms): Boolean {
+        // Deduplicate against rows that already exist in Oppo Messages (e.g., from an earlier sync/backup).
+        findExistingLocalId(m)?.let { existing ->
+            db.put(m.id, existing, m.thread)
+            return false
+        }
         val uri = if (m.box == 2) Telephony.Sms.Sent.CONTENT_URI else Telephony.Sms.Inbox.CONTENT_URI
         val read = if (m.read || m.box == 2) 1 else 0
         val cv = ContentValues().apply {
