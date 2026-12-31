@@ -34,6 +34,8 @@ class CallActivity : Activity() {
     private var lastCallNumber: String? = null
     private var lastCallConnectedAt: Long? = null
     private var lastNotifiedCallKey: String? = null
+    private var lastUiKey: String? = null
+    private var timerView: android.widget.TextView? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -89,7 +91,28 @@ class CallActivity : Activity() {
     override fun onPause() { app.removeListener(listener); main.removeCallbacksAndMessages(null); super.onPause() }
     override fun onDestroy() { proximity?.let { if (it.isHeld) it.release() }; super.onDestroy() }
 
-    private fun tick() { main.postDelayed({ if (current()?.state != "ringing") render(); tick() }, 1000) }
+    private fun tick() {
+        main.postDelayed({
+            val c = current()
+            if (c != null && c.state != "ringing" && c.endTone == null) {
+                // Only update the timer text every second — never rebuild/detach button views mid-tap.
+                timerView?.text = stateLine(c)
+            }
+            tick()
+        }, 1000)
+    }
+
+    private fun stateLine(c: LocalCall): String {
+        val sim = app.state.simName(c.sub)
+        val stateText = when (c.state) {
+            "ringing" -> getString(R.string.incoming_call)
+            "dialing", "connecting" -> getString(if (c.alerting) R.string.call_ringing else R.string.call_dialing)
+            "holding" -> getString(R.string.call_on_hold)
+            "ended" -> getString(if (c.endTone == CallEndTone.BUSY) R.string.call_busy else R.string.err_call_failed)
+            else -> c.connectedAt?.let { val s = ((System.currentTimeMillis() - it) / 1000).coerceAtLeast(0); "%d:%02d".format(s / 60, s % 60) } ?: getString(R.string.call_active)
+        }
+        return listOfNotNull(stateText, sim).joinToString(" · ")
+    }
 
     private fun current(): LocalCall? {
         val calls = app.calls.calls
@@ -124,6 +147,30 @@ class CallActivity : Activity() {
                 app.notifier.showOngoingCall(c.local)
             }
         }
+        val helper = app.state.status?.optJSONObject("helper")
+        val audioNotice = CallAudioNotice.forCall(c.state, helper?.optString("state"), helper?.optString("why"), helper?.optString("noCallAudio"))
+        val audio = app.telecom.audioState
+        val route = audio?.route ?: CallAudioState.ROUTE_EARPIECE
+        val muted = app.audio.muted
+        val canHold = app.calls.cidOf(c.local) != null
+        val others = app.calls.calls.filter { it.local != c.local }
+        val t = app.telecom
+        val phoneAppState = when {
+            t.inPhoneApp(c.local) -> 1
+            t.canMoveToPhoneApp(c.local) -> 2
+            t.usePhoneApp -> 3
+            else -> 0
+        }
+        val uiKey = listOf(
+            c.local, c.name, c.number, c.sub, c.state, c.alerting, c.incoming, c.endTone, c.held,
+            showKeys, muted, route, canHold, audioNotice, app.micWarning, phoneAppState,
+            others.map { "${it.local}:${it.state}:${it.name ?: it.number}" },
+        ).joinToString("|")
+        if (uiKey == lastUiKey) {
+            timerView?.text = stateLine(c)
+            return
+        }
+        lastUiKey = uiKey
         root.removeAllViews()
         root.background = couiIncallBackground(
             ringing = c.state == "ringing" && c.incoming,
@@ -149,23 +196,15 @@ class CallActivity : Activity() {
             textAlignment = View.TEXT_ALIGNMENT_CENTER
             setPadding(0, dp(4), 0, 0)
         })
-        val sim = app.state.simName(c.sub)
-        val stateText = when (c.state) {
-            "ringing" -> getString(R.string.incoming_call)
-            "dialing", "connecting" -> getString(if (c.alerting) R.string.call_ringing else R.string.call_dialing)
-            "holding" -> getString(R.string.call_on_hold)
-            "ended" -> getString(if (c.endTone == CallEndTone.BUSY) R.string.call_busy else R.string.err_call_failed)
-            else -> c.connectedAt?.let { val s = ((System.currentTimeMillis() - it) / 1000).coerceAtLeast(0); "%d:%02d".format(s / 60, s % 60) } ?: getString(R.string.call_active)
-        }
-        root.addView(label(listOfNotNull(stateText, sim).joinToString(" · "), size = 16f).apply {
+        timerView = label(stateLine(c), size = 16f).apply {
             setTextColor(android.graphics.Color.argb(0xCC, 0xFF, 0xFF, 0xFF))
             typeface = couiNumberFont(medium = true)
             gravity = Gravity.CENTER
             textAlignment = View.TEXT_ALIGNMENT_CENTER
             setPadding(0, dp(10), 0, dp(28))
-        })
-        val helper = app.state.status?.optJSONObject("helper")
-        if (CallAudioNotice.forCall(c.state, helper?.optString("state"), helper?.optString("why"), helper?.optString("noCallAudio")) == CallAudioNotice.NEEDS_WIFI)
+        }
+        root.addView(timerView)
+        if (audioNotice == CallAudioNotice.NEEDS_WIFI)
             // The Android phone's audio helper is down and cannot start without Wi-Fi: the call has no audio at all.
             root.addView(label(getString(R.string.call_no_audio_wifi), R.color.warn, 14f).apply { gravity = Gravity.CENTER; textAlignment = View.TEXT_ALIGNMENT_CENTER; setPadding(0, 0, 0, dp(16)) })
         if (c.endTone != null) {
@@ -180,7 +219,6 @@ class CallActivity : Activity() {
             return
         }
         app.micWarning?.let { root.addView(label(getString(micText(it)), R.color.warn, 14f).apply { gravity = Gravity.CENTER; textAlignment = View.TEXT_ALIGNMENT_CENTER; setPadding(0, 0, 0, dp(16)) }) }
-        val others = app.calls.calls.filter { it.local != c.local }
         // Another call (waiting or on hold): tap to show it here.
         for (o in others) root.addView(label("${o.name ?: app.format(o.number)} · ${getString(if (o.state == "holding") R.string.call_on_hold else R.string.call_waiting)}", R.color.warn, 14f).apply {
             gravity = Gravity.CENTER; textAlignment = View.TEXT_ALIGNMENT_CENTER; setPadding(dp(16), dp(12), dp(16), dp(12)); minHeight = dp(48)
@@ -211,16 +249,12 @@ class CallActivity : Activity() {
             root.addView(grid, LinearLayout.LayoutParams(-2, -2))
         }
         root.addView(View(this), LinearLayout.LayoutParams(1, 0, 1f))
-        val audio = app.telecom.audioState
-        val route = audio?.route ?: CallAudioState.ROUTE_EARPIECE
         val (routeName, routeIcon) = when (route) {
             CallAudioState.ROUTE_SPEAKER -> R.string.route_speaker to R.drawable.ic_speaker
             CallAudioState.ROUTE_BLUETOOTH -> R.string.route_bluetooth to R.drawable.ic_bluetooth
             CallAudioState.ROUTE_WIRED_HEADSET -> R.string.route_wired to R.drawable.ic_headset
             else -> R.string.route_speaker to R.drawable.ic_speaker   // on the earpiece: the switch reads "Speaker", off
         }
-        val muted = app.audio.muted
-        val canHold = app.calls.cidOf(c.local) != null
         val controls = listOfNotNull(
             couiIncallAction(if (muted) R.drawable.ic_mic_off else R.drawable.ic_mic, getString(R.string.mute_mic), checked = muted) { app.telecom.setMuted(!muted) },
             couiIncallAction(R.drawable.ic_dialpad, getString(R.string.keypad), checked = showKeys) { showKeys = !showKeys; render() },

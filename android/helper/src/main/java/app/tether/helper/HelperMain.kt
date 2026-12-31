@@ -414,6 +414,13 @@ object HelperMain {
                 // Each direction has its own grace for the interception API (a slow capture used to leave the
                 // injection none, issue #14), and every inject method is tried until one is routed to the call.
                 val errs = ArrayList<String>()
+                // MediaTek/HyperOS speech drivers can ignore or clear DL mute sent before MODE_IN_CALL begins; re-apply once routed.
+                if (localMuted && fwd?.on != true) {
+                    val localErrs = JSONArray()
+                    val localInCall = CallAudio.localCallAudio(muted = true, mic = false, errors = localErrs)
+                    for (i in 0 until localErrs.length()) errs.add(localErrs.optString(i))
+                    localNote = localInCall.note; localOk = localInCall.ok
+                }
                 // Samsung's call-forwarding mode (CallForward): first when this phone remembers it worked, else only
                 // when every usual inject method failed to open, never on the test line.
                 // Opt-in: without it (and on other makers, and on the test line) the switches are not even read.

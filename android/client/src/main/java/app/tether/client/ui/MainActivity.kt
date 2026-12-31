@@ -60,7 +60,9 @@ class MainActivity : Activity() {
     private var searchOpen = false
     private var msgFiltersOpen = false
     private val tabs = ArrayList<TabView>()
-    private var tab = TAB_KEYPAD
+    private var tab = TAB_RECENTS
+    private var keypadOpen = false
+    private var backWhileKeypad: Any? = null
     private val listener: () -> Unit = { render() }
     private val updater by lazy { Updater.get(this, "Tether-Client") }
     private var query = ""
@@ -80,7 +82,9 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        tab = savedInstanceState?.getInt("tab") ?: if (app.identity.isPaired) TAB_RECENTS else TAB_LINK
+        tab = savedInstanceState?.getInt("tab")?.takeIf { it in TAB_NAMES.indices }
+            ?: if (app.identity.isPaired) TAB_RECENTS else TAB_LINK
+        keypadOpen = savedInstanceState?.getBoolean("keypadOpen", false) == true && tab == TAB_RECENTS
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(col(R.color.background)) }
         headerBox = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -163,13 +167,17 @@ class MainActivity : Activity() {
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); handleIntent(intent) }
 
     private fun handleIntent(i: Intent?) {
-        i?.getIntExtra(EXTRA_TAB, -1)?.takeIf { it >= 0 }?.let { tab = it }
-        i?.getStringExtra(EXTRA_NUMBER)?.let { number = StringBuilder(dialable(it)); tab = TAB_KEYPAD }
+        i?.getIntExtra(EXTRA_TAB, -1)?.takeIf { it in TAB_NAMES.indices }?.let { tab = it; keypadOpen = false }
+        i?.getStringExtra(EXTRA_NUMBER)?.let { number = StringBuilder(dialable(it)); tab = TAB_RECENTS; keypadOpen = true }
         listTab = -1
         render()
     }
 
-    override fun onSaveInstanceState(outState: Bundle) { super.onSaveInstanceState(outState); outState.putInt("tab", tab) }
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putInt("tab", tab)
+        outState.putBoolean("keypadOpen", keypadOpen)
+    }
 
     override fun onResume() {
         super.onResume()
@@ -208,10 +216,39 @@ class MainActivity : Activity() {
 
     private fun select(i: Int) {
         if (tab == TAB_RECENTS && i != TAB_RECENTS) app.state.markRecentsSeen()
-        tab = i; query = ""; searchOpen = false; listTab = -1
+        tab = i; keypadOpen = false; query = ""; searchOpen = false; listTab = -1
+        watchKeypadBack(false)
         if (linkSection != null) { linkSection = null; watchLinkBack(false) }
         if (picked != null || pickedChats != null) { picked = null; pickedChats = null; watchBack(false) }
         render()
+    }
+
+    private fun openKeypad(prefill: String? = null) {
+        prefill?.let { number = StringBuilder(dialable(it)) }
+        tab = TAB_RECENTS; keypadOpen = true; query = ""; searchOpen = false; listTab = -1
+        if (picked != null || pickedChats != null) { picked = null; pickedChats = null; watchBack(false) }
+        watchKeypadBack(true)
+        render()
+    }
+
+    private fun closeKeypad() {
+        if (!keypadOpen) return
+        keypadOpen = false; listTab = -1
+        watchKeypadBack(false)
+        render()
+    }
+
+    private fun watchKeypadBack(on: Boolean) {
+        if (Build.VERSION.SDK_INT >= 33) {
+            val d = onBackInvokedDispatcher
+            if (on && backWhileKeypad == null) {
+                val cb = android.window.OnBackInvokedCallback { closeKeypad() }
+                d.registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, cb)
+                backWhileKeypad = cb
+            } else if (!on) (backWhileKeypad as? android.window.OnBackInvokedCallback)?.let {
+                d.unregisterOnBackInvokedCallback(it); backWhileKeypad = null
+            }
+        }
     }
 
     // ------------------------------------------------------------------ render
@@ -219,7 +256,7 @@ class MainActivity : Activity() {
     private fun renderHeaderControls() {
         headerControls.removeAllViews()
         when (tab) {
-            TAB_RECENTS, TAB_KEYPAD -> {
+            TAB_RECENTS -> {
                 val seg = couiSegmented(
                     listOf(0 to getString(R.string.recent_all), 3 to getString(R.string.call_missed)),
                     selected = if (callFilter == 3) 3 else 0,
@@ -324,10 +361,10 @@ class MainActivity : Activity() {
 
     private fun render() {
         val s = app.state
-        val typingOnKeypad = tab == TAB_KEYPAD && number.isNotEmpty()
+        val typingOnKeypad = tab == TAB_RECENTS && keypadOpen && number.isNotEmpty()
         headerBox.visibility = if (tab == TAB_LINK || typingOnKeypad) View.GONE else View.VISIBLE
         headerTitle.text = when (tab) {
-            TAB_RECENTS, TAB_KEYPAD -> "Calls"
+            TAB_RECENTS -> "Calls"
             TAB_CONTACTS -> getString(R.string.tab_contacts)
             TAB_MESSAGES -> getString(R.string.tab_messages)
             else -> getString(TAB_NAMES[tab])
@@ -353,12 +390,12 @@ class MainActivity : Activity() {
         }
         renderBanner()
         when (tab) {
-            TAB_RECENTS -> recents()
+            TAB_RECENTS -> if (keypadOpen) keypad() else recents()
             TAB_CONTACTS -> contacts()
-            TAB_KEYPAD -> keypad()
             TAB_MESSAGES -> messages()
             else -> linkTab()
         }
+        watchKeypadBack(tab == TAB_RECENTS && keypadOpen)
         scheduleNavBlur()
     }
 
@@ -509,11 +546,64 @@ class MainActivity : Activity() {
         }
         val frame = listFrame ?: return
         keypadShortcut?.let { if (it.parent === frame) frame.removeView(it) }
+        keypadShortcut = null
         frame.findViewWithTag<View>("recent.empty")?.let { frame.removeView(it) }
         if (items.isEmpty()) frame.addView(label(getString(R.string.recent_empty), R.color.muted, 16f).apply {
             tag = "recent.empty"
         }, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
         list?.selector = android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT)
+        if (picked == null) {
+            val dialFab = ButtonFrame(this).apply {
+                tag = "recents.keypad.fab"
+                val fill = couiGreenCallDrawable(28)
+                background = android.graphics.drawable.RippleDrawable(
+                    rippleColor(R.color.on_accent), fill,
+                    GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(android.graphics.Color.WHITE) },
+                )
+                elevation = dp(10).toFloat()
+                addView(
+                    android.widget.ImageView(context).apply { setImageDrawable(icon(R.drawable.ic_dialpad, R.color.on_accent, 26)) },
+                    FrameLayout.LayoutParams(dp(26), dp(26), Gravity.CENTER),
+                )
+                contentDescription = getString(R.string.tab_keypad)
+                isClickable = true; isFocusable = true
+                setOnClickListener { openKeypad() }
+            }
+            frame.addView(dialFab, FrameLayout.LayoutParams(dp(56), dp(56), Gravity.END or Gravity.BOTTOM).apply {
+                marginEnd = dp(18); bottomMargin = dp(Coui.NAV_HEIGHT + Coui.NAV_MARGIN_B + 16)
+            })
+            keypadShortcut = dialFab
+            var fabVisible = true
+            var lastFirst = list?.firstVisiblePosition ?: 0
+            var lastTop = list?.getChildAt(0)?.top ?: 0
+            val hideOffset = dp(96).toFloat()
+            list?.setOnScrollListener(object : android.widget.AbsListView.OnScrollListener {
+                override fun onScrollStateChanged(v: android.widget.AbsListView, state: Int) {
+                    if (state == android.widget.AbsListView.OnScrollListener.SCROLL_STATE_IDLE) {
+                        lastFirst = v.firstVisiblePosition
+                        lastTop = v.getChildAt(0)?.top ?: 0
+                    }
+                }
+                override fun onScroll(v: android.widget.AbsListView, first: Int, visible: Int, total: Int) {
+                    val top = v.getChildAt(0)?.top ?: 0
+                    if (first == 0 && top >= 0) {
+                        if (!fabVisible) { fabVisible = true; dialFab.isEnabled = true; dialFab.animate().translationY(0f).alpha(1f).setDuration(180).start() }
+                        lastFirst = first; lastTop = top
+                        return
+                    }
+                    val goingDown = first > lastFirst || (first == lastFirst && lastTop - top > dp(6))
+                    val goingUp = first < lastFirst || (first == lastFirst && top - lastTop > dp(6))
+                    if (goingDown && fabVisible) {
+                        fabVisible = false; dialFab.isEnabled = false
+                        dialFab.animate().translationY(hideOffset).alpha(0f).setDuration(160).start()
+                    } else if (goingUp && !fabVisible) {
+                        fabVisible = true; dialFab.isEnabled = true
+                        dialFab.animate().translationY(0f).alpha(1f).setDuration(180).start()
+                    }
+                    if (goingDown || goingUp) { lastFirst = first; lastTop = top }
+                }
+            })
+        }
         selectionBar(items)
     }
 
@@ -598,6 +688,7 @@ class MainActivity : Activity() {
     @Deprecated("Android 12 and older; newer ones use watchBack()")
     override fun onBackPressed() {
         if (picked != null || pickedChats != null) stopPicking()
+        else if (keypadOpen) closeKeypad()
         else if (linkSection != null) closeLinkSection()
         else @Suppress("DEPRECATION") super.onBackPressed()
     }
@@ -686,7 +777,7 @@ class MainActivity : Activity() {
                     },
                     iconButton(R.drawable.ic_chat, getString(R.string.message)) { openThread(c.num) },
                     iconButton(R.drawable.ic_dialpad, getString(R.string.tab_keypad)) {
-                        number = StringBuilder(dialable(c.num)); select(TAB_KEYPAD)
+                        openKeypad(c.num)
                     },
                     iconButton(R.drawable.ic_copy, getString(R.string.copy_number)) { copy(c.num) },
                     gravity = Gravity.CENTER
@@ -880,6 +971,8 @@ class MainActivity : Activity() {
     private lateinit var keypadBack: View
     private var keypadBlurScheduled = false
     private var navBlurScheduled = false
+    private var lastNavBlurAt = 0L
+    private var lastKeypadBlurAt = 0L
     private var keypadBlurBmps = arrayOfNulls<android.graphics.Bitmap>(2)
     private var keypadBlurIdx = 0
     private var navBlurBmps = arrayOfNulls<android.graphics.Bitmap>(2)
@@ -961,9 +1054,32 @@ class MainActivity : Activity() {
             elevation = dp(15).toFloat()
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         }
+        var draggingCalls = false
+        var dragStartFirst = 0
+        var dragStartTop = 0
         keypadList.setOnScrollListener(object : android.widget.AbsListView.OnScrollListener {
-            override fun onScrollStateChanged(v: android.widget.AbsListView, state: Int) = scheduleKeypadBlur()
-            override fun onScroll(v: android.widget.AbsListView, first: Int, visible: Int, total: Int) = scheduleKeypadBlur()
+            override fun onScrollStateChanged(v: android.widget.AbsListView, state: Int) {
+                if (state == android.widget.AbsListView.OnScrollListener.SCROLL_STATE_TOUCH_SCROLL && number.isEmpty()) {
+                    draggingCalls = true
+                    dragStartFirst = v.firstVisiblePosition
+                    dragStartTop = v.getChildAt(0)?.top ?: 0
+                } else if (state == android.widget.AbsListView.OnScrollListener.SCROLL_STATE_IDLE) {
+                    draggingCalls = false
+                }
+                scheduleKeypadBlur()
+            }
+            override fun onScroll(v: android.widget.AbsListView, first: Int, visible: Int, total: Int) {
+                if (draggingCalls && number.isEmpty()) {
+                    val top = v.getChildAt(0)?.top ?: 0
+                    val moved = first != dragStartFirst || kotlin.math.abs(top - dragStartTop) > dp(16)
+                    if (moved) {
+                        draggingCalls = false
+                        closeKeypad()
+                        return
+                    }
+                }
+                scheduleKeypadBlur()
+            }
         })
         sheet.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
             val targetH = sheet.height + sheetBleedPx
@@ -975,7 +1091,7 @@ class MainActivity : Activity() {
         // Drag handle pill (exact Image 5).
         sheet.addView(View(this).apply {
             background = couiSurface(R.color.surface_raised, 3)
-            setOnClickListener { select(TAB_RECENTS) }
+            setOnClickListener { closeKeypad() }
         }, LinearLayout.LayoutParams(dp(36), dp(4)).apply { bottomMargin = dp(14) })
 
         val keys = listOf("1" to "oo", "2" to "ABC", "3" to "DEF", "4" to "GHI", "5" to "JKL", "6" to "MNO", "7" to "PQRS", "8" to "TUV", "9" to "WXYZ", "*" to ",", "0" to "+", "#" to ";")
@@ -1012,7 +1128,7 @@ class MainActivity : Activity() {
             addView(android.widget.ImageView(context).apply { setImageDrawable(icon(R.drawable.ic_dialpad, R.color.text, 22)) }, FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER))
             contentDescription = getString(R.string.tab_recents)
             isClickable = true; isFocusable = true
-            setOnClickListener { select(TAB_RECENTS) }
+            setOnClickListener { closeKeypad() }
         }
         val actionStrip = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; layoutDirection = View.LAYOUT_DIRECTION_LTR; gravity = Gravity.CENTER_VERTICAL
@@ -1029,9 +1145,12 @@ class MainActivity : Activity() {
     /** Captures a double-buffered 1/4x snapshot of the live Calls/T9 list behind the dialpad sheet (plus 24dp sampleOutside bleed). */
     private fun scheduleKeypadBlur() {
         if (keypadBlurScheduled || !::keypadBlurView.isInitialized || !::keypadSheet.isInitialized) return
+        val now = android.os.SystemClock.uptimeMillis()
+        if (now - lastKeypadBlurAt < 40L) return
         keypadBlurScheduled = true
         keypadList.post {
             keypadBlurScheduled = false
+            lastKeypadBlurAt = android.os.SystemClock.uptimeMillis()
             val sw = keypadSheet.width
             val sh = keypadBlurView.height.takeIf { it > 0 } ?: keypadSheet.height
             val lw = keypadList.width
@@ -1059,9 +1178,13 @@ class MainActivity : Activity() {
     /** Captures a double-buffered 1/2x snapshot of [content] directly behind the floating glass bottom nav pill. */
     private fun scheduleNavBlur() {
         if (navBlurScheduled || !::navBlurView.isInitialized || !::navBar.isInitialized || !::content.isInitialized) return
+        val now = android.os.SystemClock.uptimeMillis()
+        if (now - lastNavBlurAt < 48L) return
         navBlurScheduled = true
         content.post {
             navBlurScheduled = false
+            if (!hasWindowFocus() || !navBar.isShown) return@post
+            lastNavBlurAt = android.os.SystemClock.uptimeMillis()
             val bwPx = navBar.width
             val bhPx = navBar.height
             if (bwPx <= 0 || bhPx <= 0 || content.width <= 0 || content.height <= 0) return@post
@@ -1200,9 +1323,12 @@ class MainActivity : Activity() {
         val s = app.state
         val sort = app.chatSort
         val all = s.conversations
-        val byThread = s.sms.groupBy { it.thread }
-        val cats = all.associate { c -> c.thread to sort.categories(c.thread, c.address, s.name(c.address) != null) {
-            byThread[c.thread].orEmpty().filter { it.incoming }.sortedByDescending { it.date }.map { it.body } } }
+        val showChips = msgFiltersOpen || chatFilter != CHIP_ALL
+        // Only group and categorize the full SMS database when category chips or body search actually need it.
+        val needSmsIndex = showChips || query.length > 1
+        val byThread = if (needSmsIndex) s.sms.groupBy { it.thread } else emptyMap()
+        val cats = if (showChips) all.associate { c -> c.thread to sort.categories(c.thread, c.address, s.name(c.address) != null) {
+            byThread[c.thread].orEmpty().filter { it.incoming }.sortedByDescending { it.date }.map { it.body } } } else emptyMap()
         // A chip deleted or hidden meanwhile: back to All.
         if (chatFilter !in setOf(CHIP_ALL, "blocked", "muted") && (chatFilter !in sort.chips() || sort.hidden.any { "c:${it.name}" == chatFilter })) chatFilter = CHIP_ALL
         fun inChip(c: Conversation, key: String): Boolean = when {
@@ -1215,7 +1341,6 @@ class MainActivity : Activity() {
         }
         val convs = all.filter { c -> inChip(c, chatFilter) && (Search.matches(query, listOfNotNull(s.name(c.address)), listOf(c.address)) ||
             (query.length > 1 && byThread[c.thread].orEmpty().any { Search.fold(it.body).contains(Search.fold(query)) })) }
-        val showChips = msgFiltersOpen || chatFilter != CHIP_ALL
         val fresh = !(list != null && listTab == tab)
         if (fresh) chipRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(16), dp(2), dp(16), dp(8)) }
         val chips = chipRow!!
@@ -1968,8 +2093,8 @@ class MainActivity : Activity() {
         private const val SELECTION_TAG = "selection"
         private const val CHIP_ALL = "all"
         const val EXTRA_TAB = "tab"; const val EXTRA_NUMBER = "number"
-        const val TAB_RECENTS = 0; const val TAB_CONTACTS = 1; const val TAB_KEYPAD = 2; const val TAB_MESSAGES = 3; const val TAB_LINK = 4
-        private val TAB_NAMES = listOf(R.string.tab_recents, R.string.tab_contacts, R.string.tab_keypad, R.string.tab_messages, R.string.tab_link)
-        private val TAB_ICONS = listOf(R.drawable.ic_history, R.drawable.ic_person, R.drawable.ic_dialpad, R.drawable.ic_chat, R.drawable.ic_link)
+        const val TAB_RECENTS = 0; const val TAB_CONTACTS = 1; const val TAB_MESSAGES = 2; const val TAB_LINK = 3
+        private val TAB_NAMES = listOf(R.string.tab_recents, R.string.tab_contacts, R.string.tab_messages, R.string.tab_link)
+        private val TAB_ICONS = listOf(R.drawable.ic_history, R.drawable.ic_person, R.drawable.ic_chat, R.drawable.ic_link)
     }
 }

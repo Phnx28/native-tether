@@ -115,4 +115,15 @@ class CallScreenTest {
         assertNotNull("ongoing call notification should be posted", ongoing)
         assertNotNull("CallStyle notification must include fullScreenIntent", ongoing!!.fullScreenIntent)
     }
+
+    /** The 1-second timer tick must not destroy and recreate button views mid-tap. */
+    @Test fun timerTickPreservesCallButtons() {
+        call("c1", BOB, "active", dir = "out", since = System.currentTimeMillis() - 10_000)
+        val a = open()
+        val muteBefore = byDesc(a, s(R.string.mute_mic))
+        val endBefore = byDesc(a, s(R.string.end_call))
+        org.robolectric.shadows.ShadowLooper.idleMainLooper(2, java.util.concurrent.TimeUnit.SECONDS)
+        assertTrue("mute button view must stay attached across timer ticks", muteBefore === byDesc(a, s(R.string.mute_mic)))
+        assertTrue("end button view must stay attached across timer ticks", endBefore === byDesc(a, s(R.string.end_call)))
+    }
 }

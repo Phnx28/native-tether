@@ -741,6 +741,8 @@ fun Context.couiIncallAction(
     return LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
         gravity = Gravity.CENTER_HORIZONTAL
+        isClickable = true
+        setOnClickListener { circle.performClick() }
         addView(circle, LinearLayout.LayoutParams(dp(sizeDp), dp(sizeDp)))
         addView(TextView(context).apply {
             this.text = text

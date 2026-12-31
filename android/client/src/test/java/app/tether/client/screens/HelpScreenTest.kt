@@ -30,7 +30,7 @@ class HelpScreenTest {
         Screens.fresh()
         ClientFixture.paired()
         ClientFixture.data()
-        a = ClientFixture.open(MainActivity::class.java) { putExtra(MainActivity.EXTRA_TAB, 4) }.get()
+        a = ClientFixture.open(MainActivity::class.java) { putExtra(MainActivity.EXTRA_TAB, MainActivity.TAB_LINK) }.get()
         tap(a, s(R.string.link_diagnostics))
         Screens.clearStarted()
     }

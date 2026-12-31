@@ -102,12 +102,19 @@ fun Context.evenRow(vararg buttons: TextView) = LinearLayout(this).apply {
     }
 }
 
+/** Decoded contact photo cache so scrolling lists and glass backdrop captures never re-decode Base64 JPEGs on the main thread. */
+private val avatarCache = android.util.LruCache<String, android.graphics.Bitmap>(96)
+
 /** A contact's picture (base64 JPEG from the Android phone) or a circle with the initial. */
 fun Context.avatar(name: String, photo: String?, sizeDp: Int = 40): View {
-    photo?.let { p ->
-        runCatching { Base64.decode(p, Base64.DEFAULT) }.getOrNull()?.let { BitmapFactory.decodeByteArray(it, 0, it.size) }?.let { bmp ->
+    photo?.takeIf { it.isNotEmpty() }?.let { p ->
+        val bmp = avatarCache.get(p) ?: runCatching { Base64.decode(p, Base64.DEFAULT) }
+            .getOrNull()
+            ?.let { BitmapFactory.decodeByteArray(it, 0, it.size) }
+            ?.also { avatarCache.put(p, it) }
+        bmp?.let {
             return ImageView(this).apply {
-                setImageBitmap(bmp); clipToOutline = true
+                setImageBitmap(it); clipToOutline = true
                 background = round(R.color.surface, sizeDp)
                 scaleType = ImageView.ScaleType.CENTER_CROP
                 layoutParams = LinearLayout.LayoutParams(dp(sizeDp), dp(sizeDp)).apply { marginEnd = dp(12) }

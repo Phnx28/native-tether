@@ -72,6 +72,7 @@ class MainScreenTest {
         val contacts = rowTexts(list(a)).flatten()
         assertTrue("$contacts", contacts.containsAll(listOf("Ada Test", "Bob Test")))
         assertTrue("$contacts", contacts.contains("★"))
+        tab(R.string.tab_recents)
         tab(R.string.tab_keypad)
         assertNotNull(byDesc(a, "5, JKL"))
         assertNotNull("call pill shown on keypad", byDesc(a, s(R.string.call)))
