@@ -108,13 +108,41 @@ class MainActivity : Activity() {
         val stage = FrameLayout(this)
         content = FrameLayout(this)
         stage.addView(content, FrameLayout.LayoutParams(-1, -1))
-        // Signature ColorOS 17 floating glass capsule bottom navigation bar.
+        // Signature ColorOS 17 floating glass capsule bottom navigation bar (Iris bottomBar RenderEffect + subtle hardware edge).
+        val navMaterial = GlassMaterials.bottomBar(!resources.getBoolean(R.bool.light_bars))
+        navBlurView = android.widget.ImageView(this).apply {
+            scaleType = android.widget.ImageView.ScaleType.FIT_XY
+            setBackgroundColor(navMaterial.over(col(R.color.background)))
+            clipToOutline = true
+            outlineProvider = object : android.view.ViewOutlineProvider() {
+                override fun getOutline(view: View, outline: android.graphics.Outline) {
+                    val r = dp(Coui.NAV_HEIGHT / 2).toFloat()
+                    outline.setRoundRect(0, 0, view.width, view.height, r)
+                }
+            }
+            navMaterial.buildRenderEffect(resources.displayMetrics.density, snapshotScale = 0.5f)?.let { setRenderEffect(it) }
+            elevation = dp(13).toFloat()
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }
+        stage.addView(navBlurView, FrameLayout.LayoutParams(-1, dp(Coui.NAV_HEIGHT), Gravity.BOTTOM).apply {
+            setMargins(dp(Coui.NAV_MARGIN_H), 0, dp(Coui.NAV_MARGIN_H), dp(Coui.NAV_MARGIN_B))
+        })
         val bar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; isBaselineAligned = false
             minimumHeight = dp(Coui.NAV_HEIGHT)
             setPadding(dp(8), dp(4), dp(8), dp(4))
             background = couiGlassNavDrawable()
             elevation = dp(14).toFloat()
+            OplusGlass.applyEdge(this, edgeType = 1, edgeWidthDp = 1.6f, edgeAlpha = 0.14f)
+        }
+        navBar = bar
+        bar.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+            if (bar.height > 0 && navBlurView.layoutParams?.height != bar.height) {
+                navBlurView.layoutParams = FrameLayout.LayoutParams(-1, bar.height, Gravity.BOTTOM).apply {
+                    setMargins(dp(Coui.NAV_MARGIN_H), 0, dp(Coui.NAV_MARGIN_H), dp(Coui.NAV_MARGIN_B))
+                }
+            }
+            scheduleNavBlur()
         }
         TAB_NAMES.forEachIndexed { i, name ->
             val t = TabView(this, TAB_ICONS[i], getString(name)) { select(i) }
@@ -124,6 +152,7 @@ class MainActivity : Activity() {
         stage.addView(bar, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM).apply {
             setMargins(dp(Coui.NAV_MARGIN_H), 0, dp(Coui.NAV_MARGIN_H), dp(Coui.NAV_MARGIN_B))
         })
+        stage.viewTreeObserver.addOnScrollChangedListener { scheduleNavBlur() }
         root.addView(stage, LinearLayout.LayoutParams(-1, 0, 1f))
         setContentView(root)
         fitSystemBars(root)
@@ -330,6 +359,7 @@ class MainActivity : Activity() {
             TAB_MESSAGES -> messages()
             else -> linkTab()
         }
+        scheduleNavBlur()
     }
 
     private fun renderBanner() {
@@ -841,12 +871,19 @@ class MainActivity : Activity() {
     private var keypadRoot: View? = null
     private lateinit var keypadList: ListView
     private lateinit var keypadBlurView: android.widget.ImageView
+    private lateinit var navBlurView: android.widget.ImageView
+    private lateinit var navBar: LinearLayout
     private lateinit var keypadSheet: LinearLayout
     private lateinit var keypadTypedWrap: LinearLayout
     private lateinit var keypadNumber: TextView
     private lateinit var keypadCalls: LinearLayout
     private lateinit var keypadBack: View
     private var keypadBlurScheduled = false
+    private var navBlurScheduled = false
+    private var keypadBlurBmps = arrayOfNulls<android.graphics.Bitmap>(2)
+    private var keypadBlurIdx = 0
+    private var navBlurBmps = arrayOfNulls<android.graphics.Bitmap>(2)
+    private var navBlurIdx = 0
     private var keypadSuggestions: List<KeypadMatch.Suggestion> = emptyList()
     /** The contacts prepared for the suggestions, kept until the contact list changes (a new list then). */
     private var keypadIndex: Pair<List<app.tether.core.Contact>, KeypadMatch.Index>? = null
@@ -903,30 +940,35 @@ class MainActivity : Activity() {
             background = couiGlassSheetDrawable()
             elevation = dp(16).toFloat()
             isClickable = true // clicks on blank glass inside the sheet do not pass through
+            OplusGlass.applyEdge(this, edgeType = 1, edgeWidthDp = 1.6f, edgeAlpha = 0.11f)
         }
         keypadSheet = sheet
-        // Real clipped frosted-glass blur layer directly beneath the dialpad sheet (Android 12+ RenderEffect).
+        // Real ColorOS 17 bottomSheet glass layer (Iris RenderEffect blur + BlendModeColorFilter chain)
+        // with sampleOutside vertical bleed above the curved 32dp top edge.
+        val sheetMaterial = GlassMaterials.bottomSheet(!resources.getBoolean(R.bool.light_bars))
+        val sheetBleedPx = dp(24)
         keypadBlurView = android.widget.ImageView(this).apply {
             scaleType = android.widget.ImageView.ScaleType.FIT_XY
+            setBackgroundColor(sheetMaterial.over(col(R.color.background)))
             clipToOutline = true
             outlineProvider = object : android.view.ViewOutlineProvider() {
                 override fun getOutline(view: View, outline: android.graphics.Outline) {
                     val r = dp(Coui.SHEET_RADIUS).toFloat()
-                    outline.setRoundRect(0, 0, view.width, (view.height + r).toInt(), r)
+                    outline.setRoundRect(0, sheetBleedPx, view.width, (view.height + r).toInt(), r)
                 }
             }
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                setRenderEffect(android.graphics.RenderEffect.createBlurEffect(22f, 22f, android.graphics.Shader.TileMode.CLAMP))
-            }
+            sheetMaterial.buildRenderEffect(resources.displayMetrics.density, snapshotScale = 0.25f)?.let { setRenderEffect(it) }
             elevation = dp(15).toFloat()
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         }
         keypadList.setOnScrollListener(object : android.widget.AbsListView.OnScrollListener {
             override fun onScrollStateChanged(v: android.widget.AbsListView, state: Int) = scheduleKeypadBlur()
             override fun onScroll(v: android.widget.AbsListView, first: Int, visible: Int, total: Int) = scheduleKeypadBlur()
         })
         sheet.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
-            if (keypadBlurView.layoutParams?.height != sheet.height && sheet.height > 0) {
-                keypadBlurView.layoutParams = FrameLayout.LayoutParams(-1, sheet.height, Gravity.BOTTOM)
+            val targetH = sheet.height + sheetBleedPx
+            if (keypadBlurView.layoutParams?.height != targetH && sheet.height > 0) {
+                keypadBlurView.layoutParams = FrameLayout.LayoutParams(-1, targetH, Gravity.BOTTOM)
                 scheduleKeypadBlur()
             }
         }
@@ -984,28 +1026,60 @@ class MainActivity : Activity() {
         return overlay
     }
 
-    /** Captures a fast 1/4x snapshot of the live Calls/T9 list behind the dialpad sheet so RenderEffect blurs real content. */
+    /** Captures a double-buffered 1/4x snapshot of the live Calls/T9 list behind the dialpad sheet (plus 24dp sampleOutside bleed). */
     private fun scheduleKeypadBlur() {
         if (keypadBlurScheduled || !::keypadBlurView.isInitialized || !::keypadSheet.isInitialized) return
         keypadBlurScheduled = true
         keypadList.post {
             keypadBlurScheduled = false
             val sw = keypadSheet.width
-            val sh = keypadSheet.height
+            val sh = keypadBlurView.height.takeIf { it > 0 } ?: keypadSheet.height
             val lw = keypadList.width
             val lh = keypadList.height
             if (sw <= 0 || sh <= 0 || lw <= 0 || lh <= 0) return@post
             val scale = 0.25f
             val bw = (sw * scale).toInt().coerceAtLeast(1)
             val bh = (sh * scale).toInt().coerceAtLeast(1)
-            val bmp = android.graphics.Bitmap.createBitmap(bw, bh, android.graphics.Bitmap.Config.ARGB_8888)
+            val slot = keypadBlurIdx and 1
+            keypadBlurIdx++
+            val bmp = keypadBlurBmps[slot]?.takeIf { it.width == bw && it.height == bh }
+                ?: android.graphics.Bitmap.createBitmap(bw, bh, android.graphics.Bitmap.Config.ARGB_8888).also { keypadBlurBmps[slot] = it }
             val canvas = android.graphics.Canvas(bmp)
             canvas.drawColor(col(R.color.background))
-            val sheetTopInList = keypadSheet.top - (keypadList.parent as View).top - keypadList.top
+            val bleedPx = dp(24)
+            val sheetTopInList = keypadSheet.top - bleedPx - (keypadList.parent as View).top - keypadList.top
             canvas.scale(scale, scale)
             canvas.translate(0f, -sheetTopInList.toFloat())
             keypadList.draw(canvas)
             keypadBlurView.setImageBitmap(bmp)
+            scheduleNavBlur()
+        }
+    }
+
+    /** Captures a double-buffered 1/2x snapshot of [content] directly behind the floating glass bottom nav pill. */
+    private fun scheduleNavBlur() {
+        if (navBlurScheduled || !::navBlurView.isInitialized || !::navBar.isInitialized || !::content.isInitialized) return
+        navBlurScheduled = true
+        content.post {
+            navBlurScheduled = false
+            val bwPx = navBar.width
+            val bhPx = navBar.height
+            if (bwPx <= 0 || bhPx <= 0 || content.width <= 0 || content.height <= 0) return@post
+            val scale = 0.5f
+            val bw = (bwPx * scale).toInt().coerceAtLeast(1)
+            val bh = (bhPx * scale).toInt().coerceAtLeast(1)
+            val slot = navBlurIdx and 1
+            navBlurIdx++
+            val bmp = navBlurBmps[slot]?.takeIf { it.width == bw && it.height == bh }
+                ?: android.graphics.Bitmap.createBitmap(bw, bh, android.graphics.Bitmap.Config.ARGB_8888).also { navBlurBmps[slot] = it }
+            val canvas = android.graphics.Canvas(bmp)
+            canvas.drawColor(col(R.color.background))
+            val barLeftInContent = navBar.left - content.left
+            val barTopInContent = navBar.top - content.top
+            canvas.scale(scale, scale)
+            canvas.translate(-barLeftInContent.toFloat(), -barTopInContent.toFloat())
+            content.draw(canvas)
+            navBlurView.setImageBitmap(bmp)
         }
     }
 
