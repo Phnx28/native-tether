@@ -22,7 +22,7 @@ internal class LinkViews(private val context: Context) {
     private val connected = context.getColor(R.color.ok)
     private val textColor = context.getColor(R.color.text)
     private val radius = 20
-    private val gap = 12
+    private val gap = 10
 
     fun shape(color: Int, radius: Int) = GradientDrawable().apply {
         setColor(color)
@@ -44,9 +44,9 @@ internal class LinkViews(private val context: Context) {
         importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
     }
 
-    private fun tile(res: Int, size: Int, glyph: Int, color: Int, tint: Int = textColor) =
+    private fun tile(res: Int, size: Int, glyph: Int, color: Int, tint: Int = textColor, radius: Int = size / 2) =
         FrameLayout(context).apply {
-            background = shape(color, size / 2)
+            background = shape(color, radius)
             layoutParams = LinearLayout.LayoutParams(context.dp(size), context.dp(size))
             addView(icon(res, glyph, tint), FrameLayout.LayoutParams(context.dp(glyph), context.dp(glyph), Gravity.CENTER))
         }
@@ -62,8 +62,8 @@ internal class LinkViews(private val context: Context) {
         layoutParams = LinearLayout.LayoutParams(context.dp(width), context.dp(height))
     }
 
-    fun card(padding: Int = 0, margin: Int = gap) = column().apply {
-        background = context.couiSurface(R.color.surface, radius, R.color.card_stroke)
+    fun card(padding: Int = 16, margin: Int = gap) = column().apply {
+        background = shape(surface, radius)
         setPadding(context.dp(padding), context.dp(padding), context.dp(padding), context.dp(padding))
         layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = context.dp(margin) }
     }
@@ -85,14 +85,14 @@ internal class LinkViews(private val context: Context) {
                 setOnClickListener(overflow)
             })
         })
-        parent.addView(space(0, if (compact) 3 else 8))
+        parent.addView(space(0, if (compact) 2 else 4))
         parent.addView(text(context.getString(title), if (compact) 28f else 36f, bold = true))
         parent.addView(text(context.getString(subtitle), if (compact) 14f else 18f, muted))
         parent.addView(space(0, if (compact) 8 else 14))
     }
 
     fun host(name: String, state: String, isConnected: Boolean, battery: String?, transport: String?) =
-        card(14).apply {
+        card().apply {
             addView(horizontal().apply {
                 addView(icon(R.drawable.ic_link_phone, 48, accent), LinearLayout.LayoutParams(context.dp(48), context.dp(64)))
                 addView(space(20, 0))
@@ -122,7 +122,7 @@ internal class LinkViews(private val context: Context) {
             })
         }
 
-    fun metrics(rtt: String, transport: String) = card(12).apply {
+    fun metrics(rtt: String, transport: String) = card().apply {
         addView(horizontal().apply {
             addView(metric(R.drawable.ic_link_latency, rtt, R.string.link_latency), LinearLayout.LayoutParams(0, -2, 1f))
             addView(View(context).apply { setBackgroundColor(divider) }, LinearLayout.LayoutParams(context.dp(1), context.dp(38)))
@@ -141,7 +141,13 @@ internal class LinkViews(private val context: Context) {
     }
 
     fun setting(res: Int, title: Int, subtitle: String, onClick: () -> Unit) =
-        context.couiPreferenceRow(res, context.getString(title), subtitle, showChevron = true, onClick = onClick)
+        context.couiListItem(
+            title = context.getString(title),
+            subtitle = subtitle,
+            leading = tile(res, 36, 20, context.getColor(R.color.chip_unselected_bg), radius = 10),
+            showChevron = true,
+            onClick = onClick,
+        )
 
     /** A Link sub-page's top: a back arrow (to the Link menu) and the page's [title]. */
     fun pageHeading(parent: LinearLayout, title: Int, onBack: () -> Unit) {
@@ -156,9 +162,9 @@ internal class LinkViews(private val context: Context) {
     }
 
     fun separator() = View(context).apply {
-        setBackgroundColor(divider)
+        setBackgroundColor(context.getColor(R.color.divider))
         layoutParams = LinearLayout.LayoutParams(-1, context.dp(1)).apply {
-            marginStart = context.dp(16)
+            marginStart = context.dp(64)
             marginEnd = context.dp(16)
         }
     }

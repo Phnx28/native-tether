@@ -20,7 +20,8 @@ import app.tether.client.R
  * The client's buttons. They are drawn here and do not use the platform `Button` style, which brings its own minimum
  * width, shadow and capitals. Every button:
  *  - ripples when pressed (bounded to its shape), and looks disabled when disabled,
- *  - is at least 50dp tall for pill actions (48dp for text actions) and wraps its text, so large font sizes and Persian never clip,
+ *  - has a 40dp minimum height for tonal pills (48dp for other actions) and wraps its text, so large font sizes and
+ *    Persian never clip,
  *  - says "button" (and its label, or a description for icon-only ones) to TalkBack.
  * Colours come from the palette only (colors.xml); pressed and selected tints are palette colours with alpha.
  */
@@ -59,7 +60,7 @@ fun Context.icon(iconId: Int, colorId: Int, sizeDp: Int = 24): Drawable =
 /**
  * A text button, optionally with a leading icon.
  *  FILLED: [colorId] background, dark text (the main action of a screen or card).
- *  TONAL: a faint [colorId] tint, [colorId] text (a choice that is not selected, a quieter action); it shows on
+ *  TONAL: a neutral chip fill with crisp text (a choice that is not selected, a quieter action); it shows on
  *         both the page and a card.
  *  OUTLINED: an outline in [colorId] (a secondary action).
  *  TEXT: no outline (a low-emphasis action in a row of others).
@@ -67,23 +68,31 @@ fun Context.icon(iconId: Int, colorId: Int, sizeDp: Int = 24): Drawable =
 fun Context.button(t: CharSequence, look: Look = Look.FILLED, colorId: Int = R.color.accent, iconId: Int? = null,
                    onClick: () -> Unit) = ButtonView(this).apply {
     val pill = look != Look.TEXT
-    val heightDp = if (pill) 50 else 48
-    val horizontalPaddingDp = if (pill) 28 else 12
-    val verticalPaddingDp = if (pill) 12 else 8
-    val iconSizeDp = if (pill) 22 else 18
+    val heightDp = if (look == Look.TONAL) 40 else 48
+    val horizontalPaddingDp = when (look) {
+        Look.TONAL -> 16
+        Look.FILLED, Look.OUTLINED -> 20
+        Look.TEXT -> 12
+    }
+    val verticalPaddingDp = if (look == Look.FILLED || look == Look.OUTLINED) 10 else 8
+    val iconSizeDp = if (look == Look.FILLED || look == Look.OUTLINED) 20 else 18
     val cornerRadius = if (pill) 100f else 21.5f
-    text = t; textSize = if (pill) 17f else 15f; isAllCaps = false; gravity = Gravity.CENTER
+    text = t; textSize = if (look == Look.TONAL) 14f else 15f; isAllCaps = false; gravity = Gravity.CENTER
     if (pill) {
         typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
     } else {
         setTypeface(typeface, android.graphics.Typeface.BOLD)
     }
     maxLines = 2; ellipsize = TextUtils.TruncateAt.END
-    val fg = if (look == Look.FILLED) R.color.on_accent else colorId
+    val fg = when (look) {
+        Look.FILLED -> R.color.on_accent
+        Look.TONAL -> R.color.text
+        else -> colorId
+    }
     setTextColor(col(fg))
     background = when (look) {
         Look.FILLED -> pressable(col(colorId), R.color.on_accent, radiusDp = cornerRadius)
-        Look.TONAL -> pressable(ColorStateList.valueOf(col(colorId)).withAlpha(0x2E).defaultColor, colorId, radiusDp = cornerRadius)
+        Look.TONAL -> pressable(col(R.color.chip_unselected_bg), R.color.accent, radiusDp = cornerRadius)
         Look.OUTLINED -> pressable(null, colorId, radiusDp = cornerRadius, stroke = col(colorId))
         Look.TEXT -> pressable(null, colorId, radiusDp = cornerRadius)
     }
@@ -211,7 +220,7 @@ class TabView(ctx: Context, iconId: Int, private val name: String, onClick: () -
 
     init {
         orientation = VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
-        setPadding(0, ctx.dp(2), 0, ctx.dp(2)); minimumHeight = ctx.dp(56)
+        setPadding(0, ctx.dp(5), 0, ctx.dp(3)); minimumHeight = ctx.dp(56)
         background = RippleDrawable(ctx.rippleColor(R.color.text), null, null)
         pill.addView(iconView, FrameLayout.LayoutParams(ctx.dp(24), ctx.dp(24), Gravity.CENTER))
         badge.apply {
@@ -219,7 +228,7 @@ class TabView(ctx: Context, iconId: Int, private val name: String, onClick: () -
             setPadding(0, 0, 0, 0); minWidth = ctx.dp(16); minHeight = ctx.dp(16)
             background = GradientDrawable().apply { cornerRadius = ctx.dp(8).toFloat(); setColor(ctx.col(R.color.bad)) }
         }
-        pill.addView(badge, FrameLayout.LayoutParams(-2, ctx.dp(16), Gravity.TOP or Gravity.END).apply { topMargin = ctx.dp(0); marginEnd = ctx.dp(10) })
+        pill.addView(badge, FrameLayout.LayoutParams(-2, ctx.dp(16), Gravity.TOP or Gravity.END).apply { topMargin = ctx.dp(3); marginEnd = ctx.dp(6) })
         addView(pill, LayoutParams(ctx.dp(56), ctx.dp(30)))
         text.apply { gravity = Gravity.CENTER; textAlignment = View.TEXT_ALIGNMENT_CENTER; maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
         addView(text, LayoutParams(-2, -2).apply { topMargin = ctx.dp(2) })

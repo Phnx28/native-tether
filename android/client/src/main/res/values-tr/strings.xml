@@ -41,7 +41,7 @@
     <string name="channel_battery">Android telefonun pili</string>
     <string name="battery_alert">Düşük pil uyarısı</string>
     <string name="battery_alert_off">Kapalı</string>
-    <string name="battery_alert_help">Android telefonun pili bu düzeye düştüğünde ve şarj olmazken altındaki her %%5\'te yeniden bir bildirim.</string>
+    <string name="battery_alert_help">Android telefonun pili bu düzeye düştüğünde ve şarj olmazken altındaki her %5\'te yeniden bir bildirim.</string>
     <string name="battery_low_title">%1$s pili %%%2$d</string>
     <string name="battery_low_text">%%%d uyarınızın altında. Yakında şarj edin.</string>
     <string name="channel_ongoing">Aramalar (sessiz)</string>

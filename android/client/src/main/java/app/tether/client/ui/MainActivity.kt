@@ -23,6 +23,8 @@ import android.text.InputType
 import android.text.TextWatcher
 import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.FrameLayout
@@ -1959,7 +1961,7 @@ class MainActivity : Activity() {
             app.link.roundTripMs?.takeIf { connected }?.let { getString(R.string.link_latency_ms, it) } ?: "—",
             transport ?: "—",
         ))
-        box.addView(linkViews.card().apply {
+        box.addView(linkViews.card(0).apply {
             if (app.identity.isPaired) {
                 addView(linkViews.setting(R.drawable.ic_call, R.string.first_call_title,
                     getString(R.string.first_call_subtitle)) { openLinkSection(LinkSection.FIRST_CALL) })
@@ -1975,7 +1977,7 @@ class MainActivity : Activity() {
                 getString(R.string.link_diagnostics_subtitle)) { openLinkSection(LinkSection.DIAGNOSTICS) })
         })
         if (app.identity.isPaired) {
-            val card = linkViews.card(14)
+            val card = linkViews.card()
             // The low-battery alert for the Android phone, chosen here: off or a level; it also alerts at every 5 % below.
             run {
                 val n = app.notifier
@@ -1995,10 +1997,11 @@ class MainActivity : Activity() {
         }
         box.addView(callsCard())
         textSimCard()?.let { box.addView(it) }
-        box.addView(linkViews.card(14).apply {
+        box.addView(linkViews.card().apply {
             addView(android.widget.Switch(this@MainActivity).apply {
                 text = "Wi-Fi LAN / Hotspot link"
                 textSize = 15f
+                typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
                 setTextColor(col(R.color.text))
                 isChecked = app.identity.wifiLinkEnabled
                 setOnCheckedChangeListener { btn, on ->
@@ -2009,8 +2012,10 @@ class MainActivity : Activity() {
             })
             addView(label("Optional encrypted TCP link (off by default). Bluetooth stays the default.", R.color.muted, 12f))
         })
-        box.addView(linkViews.card(14).apply {
-            addView(label("Oppo Messages & Shizuku", size = 15f, bold = true))
+        box.addView(linkViews.card().apply {
+            addView(label("Oppo Messages & Shizuku", size = 15f).apply {
+                typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            })
             addView(label("Uses Shizuku to project texts into Oppo Messages and enable Calling Accounts on ColorOS.", R.color.muted, 12f))
             addView(View(this@MainActivity), LinearLayout.LayoutParams(0, dp(8)))
             addView(button("Enable native SMS + Calling Accounts", Look.FILLED) {
@@ -2018,6 +2023,9 @@ class MainActivity : Activity() {
                     val result = app.enableNativeIntegrations()
                     runOnUiThread { android.widget.Toast.makeText(this@MainActivity, result, android.widget.Toast.LENGTH_LONG).show() }
                 }.start()
+            }.apply {
+                layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT)
+                maxLines = 1
             })
             val needSms = checkSelfPermission(android.Manifest.permission.READ_SMS) != android.content.pm.PackageManager.PERMISSION_GRANTED
             val needContacts = checkSelfPermission(android.Manifest.permission.READ_CONTACTS) != android.content.pm.PackageManager.PERMISSION_GRANTED
@@ -2240,7 +2248,7 @@ class MainActivity : Activity() {
      * that own screen: whether Android lets it wake the screen for an incoming call (full-screen notifications).
      */
     private fun callsCard(): View {
-        val c = card()
+        val c = linkViews.card()
         c.addView(label(upper(getString(R.string.calls_title)), R.color.accent, 12f, bold = true))
         defaultPhoneButton()?.let { c.addView(it) }
         if (!app.telecom.hasPhonePermissions()) {
@@ -2252,7 +2260,7 @@ class MainActivity : Activity() {
         val t = app.telecom
         c.addView(Switch(this).apply {
             text = getString(R.string.use_phone_app); textSize = 16f; setTextColor(col(R.color.text)); isChecked = t.usePhoneApp
-            setPadding(0, dp(8), 0, dp(8))
+            layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(8) }
             setOnCheckedChangeListener { btn, v ->
                 CouiHaptics.toggle(btn, v)
                 t.usePhoneApp = v
@@ -2288,6 +2296,8 @@ class MainActivity : Activity() {
             c.addView(button(getString(R.string.full_screen_allow), Look.OUTLINED) {
                 runCatching { startActivity(Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, Uri.parse("package:$packageName"))) }
                     .recoverCatching { startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))) }
+            }.apply {
+                (layoutParams as LinearLayout.LayoutParams).topMargin = dp(8)
             })
         }
         return c
