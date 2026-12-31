@@ -104,4 +104,15 @@ class CallScreenTest {
         Screens.idle()
         assertTrue(a.isFinishing)
     }
+
+    /** Android 14+ crashes CallActivity if a CallStyle notification is posted outside startForeground without a fullScreenIntent. */
+    @Test fun ongoingCallNotificationSetsFullScreenIntentForCallStyle() {
+        call("c1", BOB, "dialing", dir = "out")
+        open()
+        val nm = app.getSystemService(android.app.NotificationManager::class.java)
+        val ongoing = org.robolectric.Shadows.shadowOf(nm).allNotifications
+            .firstOrNull { it.category == android.app.Notification.CATEGORY_CALL }
+        assertNotNull("ongoing call notification should be posted", ongoing)
+        assertNotNull("CallStyle notification must include fullScreenIntent", ongoing!!.fullScreenIntent)
+    }
 }

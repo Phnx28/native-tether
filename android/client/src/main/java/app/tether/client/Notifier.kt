@@ -156,23 +156,35 @@ class Notifier(private val app: ClientApp) {
             "dialing", "connecting" -> app.getString(R.string.call_dialing)
             else -> app.getString(R.string.call_active)
         }
-        val b = Notification.Builder(app, CH_ONGOING)
+        fun build(callStyle: Boolean): Notification = Notification.Builder(app, CH_ONGOING)
             .setSmallIcon(R.drawable.ic_call)
             .setContentTitle(who)
             .setContentText(listOfNotNull(stateLabel, sim).joinToString(" · "))
             .setCategory(Notification.CATEGORY_CALL)
             .setOngoing(true)
+            .setOnlyAlertOnce(true)
             .setContentIntent(open)
             .apply {
                 photo?.let { setLargeIcon(it) }
                 c.connectedAt?.let { setUsesChronometer(true); setWhen(it); setShowWhen(true) }
-                if (Build.VERSION.SDK_INT >= 31) {
+                if (callStyle) {
+                    setFullScreenIntent(open, false)
                     setStyle(Notification.CallStyle.forOngoingCall(person, end))
                 } else {
                     addAction(Notification.Action.Builder(null, app.getString(R.string.end_call), end).build())
                 }
             }
-        nm.notify(TAG_ONGOING_CALL, local.hashCode(), b.build())
+            .build()
+        // Android 14+ rejects CallStyle notifications posted outside startForeground without a fullScreenIntent.
+        // Try CallStyle first, and fall back to a plain ongoing call notification if the OS still refuses it.
+        if (Build.VERSION.SDK_INT >= 31) {
+            try {
+                nm.notify(TAG_ONGOING_CALL, local.hashCode(), build(callStyle = true))
+                return
+            } catch (_: RuntimeException) {
+            }
+        }
+        runCatching { nm.notify(TAG_ONGOING_CALL, local.hashCode(), build(callStyle = false)) }
     }
 
     fun cancelOngoingCall(local: String) = nm.cancel(TAG_ONGOING_CALL, local.hashCode())

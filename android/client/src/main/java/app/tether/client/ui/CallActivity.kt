@@ -33,6 +33,7 @@ class CallActivity : Activity() {
     private var seenCall = false
     private var lastCallNumber: String? = null
     private var lastCallConnectedAt: Long? = null
+    private var lastNotifiedCallKey: String? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -116,7 +117,13 @@ class CallActivity : Activity() {
         local = c.local
         lastCallNumber = c.number
         c.connectedAt?.let { lastCallConnectedAt = it }
-        if (c.state != "ringing" && c.endTone == null) app.notifier.showOngoingCall(c.local)
+        if (c.state != "ringing" && c.endTone == null) {
+            val notifyKey = "${c.local}|${c.state}|${c.connectedAt != null}"
+            if (notifyKey != lastNotifiedCallKey) {
+                lastNotifiedCallKey = notifyKey
+                app.notifier.showOngoingCall(c.local)
+            }
+        }
         root.removeAllViews()
         root.background = couiIncallBackground(
             ringing = c.state == "ringing" && c.incoming,
