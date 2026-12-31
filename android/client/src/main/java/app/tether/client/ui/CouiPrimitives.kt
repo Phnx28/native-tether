@@ -41,7 +41,7 @@ fun Context.couiListItemBackground(): Drawable {
 /** A rounded COUI card with a bounded ripple and no invented outer stroke or elevation. */
 fun Context.couiCardBackground(radiusDp: Int = Coui.CARD_RADIUS): Drawable {
     val radius = dp(radiusDp).toFloat()
-    val mask = GradientDrawable().apply { cornerRadius = radius; setColor(Color.WHITE) }
+    val mask = GradientDrawable().apply { cornerRadius = radius; setColor(col(R.color.mask_white)) }
     return RippleDrawable(rippleColor(R.color.text), couiSurface(R.color.surface, radiusDp), mask)
 }
 
@@ -141,7 +141,7 @@ fun Context.couiPreferenceRow(
         background = RippleDrawable(
             rippleColor(R.color.text),
             null,
-            GradientDrawable().apply { cornerRadius = dp(12).toFloat(); setColor(Color.WHITE) },
+            GradientDrawable().apply { cornerRadius = dp(12).toFloat(); setColor(col(R.color.mask_white)) },
         )
         isClickable = true
         isFocusable = true

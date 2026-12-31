@@ -56,20 +56,22 @@ class CallActivity : Activity() {
             orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
             background = android.graphics.drawable.GradientDrawable(
                 android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
-                intArrayOf(android.graphics.Color.argb(0x28, 0x1A, 0x8C, 0xFF), getColor(R.color.incall_bg), getColor(R.color.incall_bg)),
+                intArrayOf(getColor(R.color.incall_gradient_top), getColor(R.color.incall_bg), getColor(R.color.incall_bg)),
             )
             setPadding(dp(16), dp(24), dp(16), dp(24))
         }
-        title = TextView(this).apply { textSize = 26f; setTypeface(typeface, android.graphics.Typeface.BOLD); setTextColor(android.graphics.Color.WHITE); gravity = Gravity.CENTER }
+        title = TextView(this).apply { textSize = 26f; setTypeface(typeface, android.graphics.Typeface.BOLD); setTextColor(getColor(R.color.incall_text_primary)); gravity = Gravity.CENTER }
         state = TextView(this).apply {
-            textSize = 16f; setTextColor(android.graphics.Color.argb(0xCC, 0xFF, 0xFF, 0xFF)); gravity = Gravity.CENTER
-            runCatching { typeface = resources.getFont(R.font.oplus_sans_number_medium) }
+            textSize = 16f; setTextColor(getColor(R.color.incall_text_secondary)); gravity = Gravity.CENTER
+            runCatching { typeface = resources.getFont(R.font.bevietnampro_medium) }
+            fontFeatureSettings = "tnum"
             setPadding(0, dp(8), 0, dp(8))
         }
-        second = TextView(this).apply { textSize = 14f; setTextColor(android.graphics.Color.argb(0xAA, 0xFF, 0xFF, 0xFF)); gravity = Gravity.CENTER; setPadding(0, 0, 0, dp(8)) }
+        second = TextView(this).apply { textSize = 14f; setTextColor(getColor(R.color.incall_text_tertiary)); gravity = Gravity.CENTER; setPadding(0, 0, 0, dp(8)) }
         digits = TextView(this).apply {
-            textSize = 26f; setTextColor(android.graphics.Color.WHITE); gravity = Gravity.CENTER; textDirection = View.TEXT_DIRECTION_LTR
-            runCatching { typeface = resources.getFont(R.font.oplus_sans_number_regular) }
+            textSize = 26f; setTextColor(getColor(R.color.incall_text_primary)); gravity = Gravity.CENTER; textDirection = View.TEXT_DIRECTION_LTR
+            runCatching { typeface = resources.getFont(R.font.bevietnampro_regular) }
+            fontFeatureSettings = "tnum"
         }
         buttons = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; setPadding(0, dp(24), 0, 0) }
         portrait = android.widget.ImageView(this).apply {
@@ -293,7 +295,7 @@ class CallActivity : Activity() {
             R.color.bad -> R.color.call_red
             else -> colorId
         }
-        text = t; isAllCaps = false; textSize = if (size < 74) 12f else 14f; setTextColor(android.graphics.Color.WHITE)
+        text = t; isAllCaps = false; textSize = if (size < 74) 12f else 14f; setTextColor(getColor(R.color.incall_text_primary))
         background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(getColor(fill)) }
         layoutParams = LinearLayout.LayoutParams(dp(size), dp(size)).apply { marginStart = dp(12); marginEnd = dp(12) }
         setPadding(dp(4), 0, dp(4), 0)
@@ -305,8 +307,8 @@ class CallActivity : Activity() {
         text = t; isAllCaps = false; textSize = 12f; isEnabled = enabled
         setTextColor(when {
             on -> getColor(R.color.incall_btn_on_icon)
-            enabled -> android.graphics.Color.WHITE
-            else -> android.graphics.Color.argb(0x66, 0xFF, 0xFF, 0xFF)
+            enabled -> getColor(R.color.incall_text_primary)
+            else -> getColor(R.color.incall_text_disabled)
         })
         background = GradientDrawable().apply {
             shape = GradientDrawable.OVAL
@@ -319,8 +321,9 @@ class CallActivity : Activity() {
 
     /** A pill-shaped keypad key matching ColorOS 17 InCallUI DTMF. */
     private fun key(t: String, onClick: () -> Unit) = Button(this).apply {
-        text = t; isAllCaps = false; textSize = 24f; setTextColor(android.graphics.Color.WHITE)
-        runCatching { typeface = resources.getFont(R.font.oplus_sans_number_medium) }
+        text = t; isAllCaps = false; textSize = 24f; setTextColor(getColor(R.color.incall_text_primary))
+        runCatching { typeface = resources.getFont(R.font.bevietnampro_medium) }
+        fontFeatureSettings = "tnum"
         background = GradientDrawable().apply { cornerRadius = dp(26).toFloat(); setColor(getColor(R.color.incall_btn_off)) }
         layoutParams = LinearLayout.LayoutParams(dp(88), dp(52)).apply { marginStart = dp(6); marginEnd = dp(6) }
         setOnClickListener { onClick() }

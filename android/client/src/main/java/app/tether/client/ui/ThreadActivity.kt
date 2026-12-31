@@ -188,6 +188,7 @@ class ThreadActivity : Activity() {
             setPadding(dp(8), dp(4), dp(8), dp(4))
             minimumHeight = dp(Coui.COMPOSE_HEIGHT)
             background = CouiRimDrawable(
+                rimColor = context.getColor(R.color.mask_white),
                 cornerRadiiPx = floatArrayOf(compRadius, compRadius, compRadius, compRadius, compRadius, compRadius, compRadius, compRadius),
                 // mms_compose_input_bar_bg: ?couiColorBar (#fafafa/#1e1e1e), alpha 250.
                 fillColor = if (dark) 0xFA1E1E1E.toInt() else 0xFAFAFAFA.toInt(),
@@ -224,7 +225,7 @@ class ThreadActivity : Activity() {
         bar.addView(input.weight())
         sendButton = ButtonFrame(this).apply {
             val fill = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(if (dark) 0x33FFFFFF else 0x1F000000) }
-            val mask = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(android.graphics.Color.WHITE) }
+            val mask = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(context.getColor(R.color.mask_white)) }
             background = android.graphics.drawable.RippleDrawable(rippleColor(R.color.text), fill, mask)
             addView(android.widget.ImageView(context).apply { setImageDrawable(icon(R.drawable.ic_send_up, R.color.text, 18)) },
                 android.widget.FrameLayout.LayoutParams(dp(18), dp(18), Gravity.CENTER))

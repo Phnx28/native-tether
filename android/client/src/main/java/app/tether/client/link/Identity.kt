@@ -81,6 +81,11 @@ class Identity(ctx: Context) {
         get() = prefs.getString("wifi_endpoint", null)
         set(v) { prefs.edit().apply { if (v == null) remove("wifi_endpoint") else putString("wifi_endpoint", v) }.apply() }
 
+    /** Optional Wi-Fi LAN / hotspot transport. Off by default; BLE is the default link. */
+    var wifiLinkEnabled: Boolean
+        get() = prefs.getBoolean(app.tether.core.WifiLink.PREF_ENABLED, false)
+        set(v) { prefs.edit().putBoolean(app.tether.core.WifiLink.PREF_ENABLED, v).apply() }
+
     val peerFingerprint: String?
         get() = peerKey?.let { app.tether.core.WifiLink.shortFingerprint(it) }
 

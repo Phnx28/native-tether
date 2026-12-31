@@ -12,7 +12,9 @@ import app.tether.audio.UplinkPreference.Method
 import app.tether.helper.CallAudio
 import app.tether.helper.LocalMutes
 import app.tether.helper.MicPath
+import app.tether.core.WifiLink
 import app.tether.link.Hub
+import app.tether.link.LinkService
 import app.tether.telecom.CallRegistry
 import app.tether.update.UpdateUi
 
@@ -29,6 +31,11 @@ class SettingsActivity : Screen() {
         row(calls, R.drawable.ic_ui_call, Tone.NEUTRAL, getString(R.string.ui_call_screen), getString(R.string.ui_call_screen_sub),
             end = toggle(app.prefs.getBoolean(Hub.PREF_CALL_SCREEN, true), getString(R.string.ui_call_screen)) { on ->
                 app.prefs.edit().putBoolean(Hub.PREF_CALL_SCREEN, on).apply()
+            })
+        row(calls, R.drawable.ic_ui_wifi, Tone.NEUTRAL, getString(R.string.ui_wifi_link), getString(R.string.ui_wifi_link_sub),
+            end = toggle(app.prefs.getBoolean(WifiLink.PREF_ENABLED, false), getString(R.string.ui_wifi_link)) { on ->
+                app.prefs.edit().putBoolean(WifiLink.PREF_ENABLED, on).apply()
+                runCatching { LinkService.start(this) }
             })
 
         // Updates from GitHub Releases (#19): only when asked, or once a day if turned on.

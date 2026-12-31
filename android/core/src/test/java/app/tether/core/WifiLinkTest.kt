@@ -8,16 +8,26 @@ import org.junit.Test
 
 class WifiLinkTest {
     @Test
-    fun wifiUpgradesBleAndBleNeverEvictsWifi() {
+    fun wifiUpgradesBleAndStaleWifiCanBeEvicted() {
         assertTrue(TransportRank.shouldReplace("gatt", "l2cap"))
         assertTrue(TransportRank.shouldReplace("l2cap", "wifi"))
         assertTrue(TransportRank.shouldReplace("gatt", "wifi"))
         assertTrue(TransportRank.shouldReplace("wifi", "wifi"))
         assertTrue(TransportRank.shouldReplace("l2cap", "l2cap"))
 
-        assertFalse(TransportRank.shouldReplace("wifi", "l2cap"))
-        assertFalse(TransportRank.shouldReplace("wifi", "gatt"))
+        assertFalse(TransportRank.shouldReplace("wifi", "l2cap", existingIdleMs = 0L))
+        assertFalse(TransportRank.shouldReplace("wifi", "gatt", existingIdleMs = WifiLink.STALE_WIFI_MS - 1))
+        assertTrue(TransportRank.shouldReplace("wifi", "l2cap", existingIdleMs = WifiLink.STALE_WIFI_MS))
+        assertTrue(TransportRank.shouldReplace("wifi", "gatt", existingIdleMs = WifiLink.STALE_WIFI_MS + 1_000L))
         assertFalse(TransportRank.shouldReplace("l2cap", "gatt"))
+    }
+
+    @Test
+    fun wifiLimitsAndTimeoutsAreBounded() {
+        assertTrue(WifiLink.SO_TIMEOUT_MS > 0)
+        assertTrue(WifiLink.HANDSHAKE_TIMEOUT_MS > 0)
+        assertTrue(WifiLink.STALE_WIFI_MS > 0)
+        assertTrue(WifiLink.MAX_CONCURRENT_CONNS in 1..16)
     }
 
     @Test

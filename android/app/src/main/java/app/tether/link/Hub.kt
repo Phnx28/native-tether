@@ -261,7 +261,8 @@ class Hub(private val app: TetherApp) : ConnectionListener {
         app.keys.central(c.peerKey)?.let { c.name = it.name; c.kind = it.kind }
         clientCodecs.known(peerHex(c))?.let { c.codecs = it }
         val olds = conns.filter { it !== c && it.peerKey.contentEquals(c.peerKey) }
-        if (olds.any { it.isUp && !TransportRank.shouldReplace(it.transport.label, c.transport.label) }) {
+        val now = SystemClock.elapsedRealtime()
+        if (olds.any { it.isUp && !TransportRank.shouldReplace(it.transport.label, c.transport.label, now - it.lastRx) }) {
             LinkLog.add("link kept (${olds.first().transport.label}) over lower-rank ${c.transport.label}")
             c.close("lower priority")
             return

@@ -79,15 +79,23 @@ class BleCentral(private val ctx: Context, private val identity: Identity, priva
     private var l2capSocket: BluetoothSocket? = null
     private var gattPipe: GattPipe? = null
     private var wifiPipe: WifiPipe? = null
+    private var pendingWifiPipe: WifiPipe? = null
+    private var pendingWifiSession: CentralSession? = null
     private val wifiClient by lazy {
         WifiClient(
             ctx = ctx,
             fingerprint = { identity.peerFingerprint },
             lastEndpoint = { identity.lastWifiEndpoint },
-            hasActiveWifi = { wifiPipe != null && (session?.pipe === wifiPipe) },
+            hasActiveWifi = { (wifiPipe != null && (session?.pipe === wifiPipe)) || pendingWifiPipe != null },
             onConnected = { pipe -> h.post { attachWifi(pipe) } },
             log = { log(it) },
         )
+    }
+    private val wifiHandshakeWatchdog = Runnable {
+        if (pendingWifiSession != null) {
+            log("wifi handshake timed out: keeping current link")
+            clearPendingWifi("handshake timeout")
+        }
     }
     private var sessionSince = 0L
     private var started = false
@@ -149,7 +157,9 @@ class BleCentral(private val ctx: Context, private val identity: Identity, priva
         session?.takeIf { it.isUp }?.send(app.tether.core.T.UNPAIR)
         h.postDelayed({
             identity.peerKey = null; identity.peerName = null; identity.lastAddress = null
+            identity.lastWifiEndpoint = null
             pairing = null
+            wifiClient.stopDiscovery()
             disconnect("unpaired")
             policy.forgetL2capFailures()
             stopScan()
@@ -186,15 +196,33 @@ class BleCentral(private val ctx: Context, private val identity: Identity, priva
 
     fun ping() = h.post { session?.takeIf { it.isUp }?.ping() }
 
+    /** Reacts to the user toggling the optional Wi-Fi LAN/hotspot link setting. */
+    fun wifiLinkChanged() = h.post {
+        if (!identity.wifiLinkEnabled) {
+            wifiClient.stopDiscovery()
+            clearPendingWifi("wifi disabled")
+            if (transport == "wifi") {
+                disconnect("wifi disabled")
+                setState(if (identity.isPaired) State.SEARCHING else State.UNPAIRED)
+                startIfReady()
+            }
+        } else if (identity.isPaired) {
+            wifiClient.startDiscovery()
+            wifiClient.probeOnce()
+        }
+    }
+
     // ------------------------------------------------------------------ connecting
 
     private fun setState(s: State) { if (state != s) { state = s; events.onState(s) } }
     private fun log(s: String) = events.log(s)
 
     private fun startIfReady() {
-        if (identity.isPaired) {
+        if (identity.isPaired && identity.wifiLinkEnabled) {
             wifiClient.startDiscovery()
             wifiClient.probeOnce()
+        } else {
+            wifiClient.stopDiscovery()
         }
         if (wifiPipe != null && state == State.CONNECTED) return
         val a = adapter
@@ -260,7 +288,13 @@ class BleCentral(private val ctx: Context, private val identity: Identity, priva
             when (i.getIntExtra(BluetoothAdapter.EXTRA_STATE, -1)) {
                 BluetoothAdapter.STATE_ON -> h.post { log("Bluetooth on"); startIfReady() }
                 BluetoothAdapter.STATE_TURNING_OFF, BluetoothAdapter.STATE_OFF -> h.post {
-                    disconnect("bluetooth off"); scanning = false; setState(State.OFF)
+                    scanning = false
+                    if (transport == "wifi" && session?.isUp == true) {
+                        closeGatt()
+                    } else {
+                        disconnect("bluetooth off")
+                        setState(State.OFF)
+                    }
                 }
             }
         }
@@ -405,29 +439,47 @@ class BleCentral(private val ctx: Context, private val identity: Identity, priva
 
     // ------------------------------------------------------------------ session
 
+    private fun clearPendingWifi(reason: String) {
+        h.removeCallbacks(wifiHandshakeWatchdog)
+        val ps = pendingWifiSession
+        val pp = pendingWifiPipe
+        pendingWifiSession = null
+        pendingWifiPipe = null
+        ps?.close(reason)
+        pp?.close()
+    }
+
     private fun attachWifi(pipe: WifiPipe) {
-        if (!identity.isPaired) { pipe.close(); return }
+        if (!identity.isPaired || !identity.wifiLinkEnabled) { pipe.close(); return }
         val peer = identity.peerKey ?: run { pipe.close(); return }
-        if (wifiPipe != null) { pipe.close(); return }
+        if (wifiPipe != null || pendingWifiPipe != null) { pipe.close(); return }
         if (state == State.CONNECTED && !app.tether.core.TransportRank.shouldReplace(transport, "wifi")) {
             pipe.close()
             return
         }
-        val oldSession = session
-        resetSession("upgrading to wifi")
-        oldSession?.close("upgrading to wifi")
-        closeGatt()
-        stopScan()
-        wifiPipe = pipe
-        transport = "wifi"
-        setState(State.HANDSHAKING)
+        // Authenticate Wi-Fi first; keep any active Bluetooth session alive until onUp(s) succeeds.
+        pendingWifiPipe = pipe
         val s = CentralSession(identity.keyPair, peer, pairing?.token, pipe, sessionListener, now = { SystemClock.elapsedRealtime() })
-        session = s
+        pendingWifiSession = s
+        h.removeCallbacks(wifiHandshakeWatchdog)
+        h.postDelayed(wifiHandshakeWatchdog, app.tether.core.WifiLink.HANDSHAKE_TIMEOUT_MS)
         pipe.startReader(
             onBytes = { bytes, size -> s.received(bytes, 0, size) },
-            onClosed = { reason -> h.post { if (session === s) failAndRetry("wifi: $reason") } },
+            onClosed = { reason ->
+                h.post {
+                    if (pendingWifiSession === s) {
+                        log("wifi handshake failed: $reason")
+                        clearPendingWifi("wifi: $reason")
+                    } else if (session === s) {
+                        failAndRetry("wifi: $reason")
+                    }
+                }
+            },
         )
-        runCatching { s.start() }.onFailure { failAndRetry("wifi hello: ${it.message}") }
+        runCatching { s.start() }.onFailure {
+            log("wifi hello failed: ${it.message}")
+            clearPendingWifi("wifi hello: ${it.message}")
+        }
     }
 
     private fun openSession(name: String, pipe: Pipe) {
@@ -449,6 +501,23 @@ class BleCentral(private val ctx: Context, private val identity: Identity, priva
     private val sessionListener = object : SessionListener {
         override fun onUp(s: CentralSession) {
             h.post {
+                if (pendingWifiSession === s) {
+                    h.removeCallbacks(wifiHandshakeWatchdog)
+                    val newPipe = pendingWifiPipe
+                    pendingWifiSession = null
+                    pendingWifiPipe = null
+                    if (newPipe == null) { s.close("missing wifi pipe"); return@post }
+                    val oldSession = session
+                    if (oldSession != null && oldSession !== s) {
+                        resetSession("upgraded to wifi")
+                        oldSession.close("upgraded to wifi")
+                    }
+                    closeGatt()
+                    stopScan()
+                    wifiPipe = newPipe
+                    session = s
+                    transport = "wifi"
+                }
                 if (session !== s) return@post
                 if (pairing != null) { pairing = null; h.removeCallbacks(pairingRefused); log("paired") }
                 if (transport == "wifi") wifiPipe?.let { identity.lastWifiEndpoint = it.endpoint }
@@ -468,8 +537,18 @@ class BleCentral(private val ctx: Context, private val identity: Identity, priva
         }
         override fun onMessage(s: CentralSession, m: Message) { if (session === s) events.onMessage(m) }
         override fun onAudio(s: CentralSession, f: AudioFrame) { if (session === s) events.onAudio(f) }
-        override fun onRejected(s: CentralSession, reason: Int) { h.post { if (session === s) rejected(reason) } }
-        override fun onFailed(s: CentralSession, reason: String) { h.post { if (session === s) failAndRetry(reason) } }
+        override fun onRejected(s: CentralSession, reason: Int) {
+            h.post {
+                if (pendingWifiSession === s) { log("wifi rejected: $reason"); clearPendingWifi("rejected $reason"); return@post }
+                if (session === s) rejected(reason)
+            }
+        }
+        override fun onFailed(s: CentralSession, reason: String) {
+            h.post {
+                if (pendingWifiSession === s) { log("wifi failed: $reason"); clearPendingWifi(reason); return@post }
+                if (session === s) failAndRetry(reason)
+            }
+        }
     }
 
     private fun rejected(reason: Int) {
@@ -535,6 +614,7 @@ class BleCentral(private val ctx: Context, private val identity: Identity, priva
 
     /** Ends the session (channel, pipe, timers) but not the Bluetooth connection. */
     private fun resetSession(reason: String) {
+        clearPendingWifi(reason)
         val s = session
         // CentralSession can already mark itself down before its failure reaches this handler.
         val wasUp = s != null && state == State.CONNECTED
@@ -576,9 +656,11 @@ class BleCentral(private val ctx: Context, private val identity: Identity, priva
     private val tick: Runnable = object : Runnable {
         override fun run() {
             h.postDelayed(this, TICK_MS)
-            if (identity.isPaired && transport != "wifi") {
+            if (identity.isPaired && identity.wifiLinkEnabled && transport != "wifi") {
                 wifiClient.startDiscovery()
                 wifiClient.probeOnce()
+            } else if (!identity.isPaired || !identity.wifiLinkEnabled) {
+                wifiClient.stopDiscovery()
             }
             val s = session ?: return
             val now = SystemClock.elapsedRealtime()

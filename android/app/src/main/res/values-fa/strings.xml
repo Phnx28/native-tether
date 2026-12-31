@@ -368,4 +368,6 @@
     <string name="dialer_search_calls">جستجوی نام یا شماره</string>
     <string name="dialer_no_calls">تماس مطابقی یافت نشد</string>
     <string name="adb_revoked">اندروید این جفت‌سازی را دیگر نمی‌پذیرد. دوباره جفت کنید تا صدای تماس بدون رایانه راه‌اندازی شود.</string>
+    <string name="ui_wifi_link">پیوند Wi-Fi محلی / هات‌اسپات</string>
+    <string name="ui_wifi_link_sub">پیوند TCP رمزگذاری‌شده اختیاری روی درگاه 47821 (به‌طور پیش‌فرض خاموش). بلوتوث پیش‌فرض می‌ماند.</string>
 </resources>

@@ -26,5 +26,10 @@
     <color name="incall_btn_on">#D9FFFFFF</color>
     <color name="incall_btn_on_icon">#E6000000</color>
     <color name="icon_bg">#00BD13</color>
+    <color name="incall_gradient_top">#281A8CFF</color>
+    <color name="incall_text_primary">#FFFFFFFF</color>
+    <color name="incall_text_secondary">#CCFFFFFF</color>
+    <color name="incall_text_tertiary">#AAFFFFFF</color>
+    <color name="incall_text_disabled">#66FFFFFF</color>
     <bool name="light_bars">true</bool>
 </resources>

@@ -14,8 +14,12 @@ object WifiLink {
     const val TXT_VERSION = "v"
     const val TXT_FINGERPRINT = "fp"
     const val PROTOCOL_VERSION = "1"
+    const val PREF_ENABLED = "wifi_link"
     const val CONNECT_TIMEOUT_MS = 3_500
-    const val SO_TIMEOUT_MS = 0
+    const val HANDSHAKE_TIMEOUT_MS = 8_000L
+    const val SO_TIMEOUT_MS = 30_000
+    const val STALE_WIFI_MS = 15_000L
+    const val MAX_CONCURRENT_CONNS = 4
 
     /** First 8 lowercase hex chars of SHA-256(staticPubKey), used only to filter mDNS discovery. */
     fun shortFingerprint(staticPublicKey: ByteArray): String =
@@ -47,7 +51,8 @@ data class WifiEndpoint(val host: String, val port: Int, val fingerprint: String
 /**
  * Bearer preference order for the same paired peer. Higher rank wins on concurrent connects so a
  * live Wi-Fi link is never evicted by a background BLE reconnect, while BLE seamlessly upgrades to
- * Wi-Fi when both phones join the same LAN or hotspot.
+ * Wi-Fi when both phones join the same LAN or hotspot. A stale Wi-Fi session (no bytes received
+ * for [WifiLink.STALE_WIFI_MS]) is evicted by any authenticated reconnect from the same peer key.
  */
 enum class TransportRank(val label: String, val rank: Int) {
     GATT("gatt", 1),
@@ -59,8 +64,9 @@ enum class TransportRank(val label: String, val rank: Int) {
 
         fun rankOf(label: String): Int = of(label)?.rank ?: 0
 
-        fun shouldReplace(existingLabel: String, incomingLabel: String): Boolean {
+        fun shouldReplace(existingLabel: String, incomingLabel: String, existingIdleMs: Long = 0L): Boolean {
             if (existingLabel == incomingLabel) return true
+            if (existingLabel == WIFI.label && existingIdleMs >= WifiLink.STALE_WIFI_MS) return true
             return rankOf(incomingLabel) >= rankOf(existingLabel)
         }
     }

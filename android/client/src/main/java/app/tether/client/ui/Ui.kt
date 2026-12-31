@@ -147,10 +147,11 @@ fun Context.avatar(name: String, photo: String?, sizeDp: Int = 40): View {
             }
         }
     }
+    val avatarColor = couiPastelAvatarColor(name)
     return TextView(this).apply {
         text = name.trim().firstOrNull { it.isLetterOrDigit() }?.let { upper(it.toString()) } ?: "#"
-        gravity = Gravity.CENTER; textSize = sizeDp / 2.4f; setTextColor(android.graphics.Color.WHITE)
-        background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(couiPastelAvatarColor(name)) }
+        gravity = Gravity.CENTER; textSize = sizeDp / 2.4f; setTextColor(context.getColor(R.color.on_accent))
+        background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(avatarColor) }
         layoutParams = LinearLayout.LayoutParams(dp(sizeDp), dp(sizeDp)).apply { marginEnd = dp(14) }
     }
 }

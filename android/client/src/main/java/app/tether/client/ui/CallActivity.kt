@@ -180,18 +180,18 @@ class CallActivity : Activity() {
             })
         }
         root.addView(label(c.name ?: app.format(c.number), size = 26f, bold = true).apply {
-            setTextColor(android.graphics.Color.WHITE)
+            setTextColor(context.getColor(R.color.incall_text_primary))
             gravity = Gravity.CENTER
             textAlignment = View.TEXT_ALIGNMENT_CENTER
         })
         if (c.name != null) root.addView(label(app.format(c.number), size = 14f).apply {
-            setTextColor(android.graphics.Color.argb(0xB8, 0xFF, 0xFF, 0xFF))
+            setTextColor(context.getColor(R.color.incall_text_tertiary))
             gravity = Gravity.CENTER
             textAlignment = View.TEXT_ALIGNMENT_CENTER
             setPadding(0, dp(4), 0, 0)
         })
         timerView = label(stateLine(c), size = 16f).apply {
-            setTextColor(android.graphics.Color.argb(0xCC, 0xFF, 0xFF, 0xFF))
+            setTextColor(context.getColor(R.color.incall_text_secondary))
             typeface = couiNumberFont(medium = true)
             gravity = Gravity.CENTER
             textAlignment = View.TEXT_ALIGNMENT_CENTER

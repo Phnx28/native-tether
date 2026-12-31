@@ -216,19 +216,6 @@
             </intent-filter>
         </service>
 
-        <!-- Optional floating Send pill scoped to Oppo Messages (com.android.mms) -->
-        <service
-            android:name=".ui.MmsFloatingSendService"
-            android:exported="false"
-            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
-            <intent-filter>
-                <action android:name="android.accessibilityservice.AccessibilityService" />
-            </intent-filter>
-            <meta-data
-                android:name="android.accessibilityservice"
-                android:resource="@xml/mms_accessibility" />
-        </service>
-
         <!-- Shizuku provider for WRITE_SMS and cmd telecom auto-enable on ColorOS -->
         <provider
             android:name="rikka.shizuku.ShizukuProvider"

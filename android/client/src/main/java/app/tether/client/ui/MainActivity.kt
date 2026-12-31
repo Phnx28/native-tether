@@ -550,7 +550,7 @@ class MainActivity : Activity() {
                 val fill = couiGreenCallDrawable(28)
                 background = android.graphics.drawable.RippleDrawable(
                     rippleColor(R.color.on_accent), fill,
-                    GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(android.graphics.Color.WHITE) },
+                    GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(col(android.R.color.white)) },
                 )
                 elevation = dp(10).toFloat()
                 addView(
@@ -717,7 +717,7 @@ class MainActivity : Activity() {
             background = android.graphics.drawable.RippleDrawable(
                 rippleColor(R.color.text),
                 android.graphics.drawable.ColorDrawable(bg),
-                android.graphics.drawable.ColorDrawable(android.graphics.Color.WHITE),
+                android.graphics.drawable.ColorDrawable(col(android.R.color.white)),
             )
             if (!picking && c.num.isNotBlank()) attachRowSwipe(
                 onSwipeRight = { callChoosingSim(c.num, rememberedFor = c.num) },
@@ -991,7 +991,7 @@ class MainActivity : Activity() {
                 background = android.graphics.drawable.RippleDrawable(
                     rippleColor(R.color.text),
                     couiGlassPillDrawable(32),
-                    GradientDrawable().apply { cornerRadius = dp(32).toFloat(); setColor(android.graphics.Color.WHITE) },
+                    GradientDrawable().apply { cornerRadius = dp(32).toFloat(); setColor(col(android.R.color.white)) },
                 )
                 alpha = if (enabled) 1f else 0.45f
                 isClickable = enabled; isFocusable = enabled
@@ -1027,7 +1027,7 @@ class MainActivity : Activity() {
                     setPadding(dp(20), dp(14), dp(20), dp(14))
                     background = android.graphics.drawable.RippleDrawable(
                         rippleColor(R.color.text), null,
-                        GradientDrawable().apply { cornerRadius = dp(16).toFloat(); setColor(android.graphics.Color.WHITE) },
+                        GradientDrawable().apply { cornerRadius = dp(16).toFloat(); setColor(col(android.R.color.white)) },
                     )
                     isClickable = true; isFocusable = true
                     setOnClickListener { dlg.dismiss(); callChoosingSim(p.n, rememberedFor = p.n) }
@@ -1220,7 +1220,7 @@ class MainActivity : Activity() {
         keypadBack = ButtonFrame(this).apply {
             val r = dp(keyHeight / 2).toFloat()
             val fill = couiGlassPillDrawable(keyHeight / 2)
-            background = android.graphics.drawable.RippleDrawable(rippleColor(R.color.text), fill, GradientDrawable().apply { cornerRadius = r; setColor(android.graphics.Color.WHITE) })
+            background = android.graphics.drawable.RippleDrawable(rippleColor(R.color.text), fill, GradientDrawable().apply { cornerRadius = r; setColor(col(android.R.color.white)) })
             addView(android.widget.ImageView(context).apply { setImageDrawable(icon(R.drawable.ic_backspace, R.color.text, 22)) }, FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER))
             contentDescription = getString(R.string.delete_digit)
             isClickable = true; isFocusable = true
@@ -1230,7 +1230,7 @@ class MainActivity : Activity() {
         val hideBtn = ButtonFrame(this).apply {
             val r = dp(keyHeight / 2).toFloat()
             val fill = couiGlassPillDrawable(keyHeight / 2)
-            background = android.graphics.drawable.RippleDrawable(rippleColor(R.color.text), fill, GradientDrawable().apply { cornerRadius = r; setColor(android.graphics.Color.WHITE) })
+            background = android.graphics.drawable.RippleDrawable(rippleColor(R.color.text), fill, GradientDrawable().apply { cornerRadius = r; setColor(col(android.R.color.white)) })
             addView(android.widget.ImageView(context).apply { setImageDrawable(icon(R.drawable.ic_dialpad, R.color.text, 22)) }, FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER))
             contentDescription = getString(R.string.tab_recents)
             isClickable = true; isFocusable = true
@@ -1381,7 +1381,7 @@ class MainActivity : Activity() {
                     minimumHeight = dp(68)
                     background = android.graphics.drawable.RippleDrawable(
                         rippleColor(R.color.text), null,
-                        android.graphics.drawable.ColorDrawable(android.graphics.Color.WHITE),
+                        android.graphics.drawable.ColorDrawable(col(android.R.color.white)),
                     )
                     addView(avatar(s.name, app.state.photo(rawNum), 44))
                     val texts = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
@@ -1410,7 +1410,7 @@ class MainActivity : Activity() {
         val callPill = ButtonFrame(this).apply {
             val r = dp(29).toFloat()
             val fill = couiGreenCallDrawable(29)
-            background = android.graphics.drawable.RippleDrawable(rippleColor(R.color.on_accent), fill, GradientDrawable().apply { cornerRadius = r; setColor(android.graphics.Color.WHITE) })
+            background = android.graphics.drawable.RippleDrawable(rippleColor(R.color.on_accent), fill, GradientDrawable().apply { cornerRadius = r; setColor(col(android.R.color.white)) })
             addView(android.widget.ImageView(context).apply { setImageDrawable(icon(R.drawable.ic_call, R.color.on_accent, 26)) }, FrameLayout.LayoutParams(dp(26), dp(26), Gravity.CENTER))
             contentDescription = getString(R.string.call)
             isClickable = true; isFocusable = true
@@ -1503,7 +1503,7 @@ class MainActivity : Activity() {
                 val plus = ButtonFrame(this).apply {
                     tag = "msg.fab"
                     val fill = couiGlassPillDrawable(28, oval = true)
-                    background = android.graphics.drawable.RippleDrawable(rippleColor(R.color.text), fill, GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(android.graphics.Color.WHITE) })
+                    background = android.graphics.drawable.RippleDrawable(rippleColor(R.color.text), fill, GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(col(android.R.color.white)) })
                     elevation = dp(10).toFloat()
                     addView(android.widget.ImageView(context).apply { setImageDrawable(icon(R.drawable.ic_add_oppo, R.color.text, 26)) }, FrameLayout.LayoutParams(dp(26), dp(26), Gravity.CENTER))
                     contentDescription = getString(R.string.new_message)
@@ -1953,6 +1953,19 @@ class MainActivity : Activity() {
         box.addView(callsCard())
         textSimCard()?.let { box.addView(it) }
         box.addView(linkViews.card(14).apply {
+            addView(android.widget.Switch(this@MainActivity).apply {
+                text = "Wi-Fi LAN / Hotspot link"
+                textSize = 15f
+                setTextColor(col(R.color.text))
+                isChecked = app.identity.wifiLinkEnabled
+                setOnCheckedChangeListener { _, on ->
+                    app.identity.wifiLinkEnabled = on
+                    app.link.wifiLinkChanged()
+                }
+            })
+            addView(label("Optional encrypted TCP link (off by default). Bluetooth stays the default.", R.color.muted, 12f))
+        })
+        box.addView(linkViews.card(14).apply {
             addView(label("Oppo Messages & Shizuku", size = 15f, bold = true))
             addView(label("Uses Shizuku to project texts into Oppo Messages and enable Calling Accounts on ColorOS.", R.color.muted, 12f))
             addView(View(this@MainActivity), LinearLayout.LayoutParams(0, dp(8)))
@@ -1962,10 +1975,18 @@ class MainActivity : Activity() {
                     runOnUiThread { android.widget.Toast.makeText(this@MainActivity, result, android.widget.Toast.LENGTH_LONG).show() }
                 }.start()
             })
-            addView(View(this@MainActivity), LinearLayout.LayoutParams(0, dp(8)))
-            addView(button("Floating Send pill in Oppo Messages", Look.TONAL) {
-                runCatching { startActivity(Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
-            })
+            val needSms = checkSelfPermission(android.Manifest.permission.READ_SMS) != android.content.pm.PackageManager.PERMISSION_GRANTED
+            val needContacts = checkSelfPermission(android.Manifest.permission.READ_CONTACTS) != android.content.pm.PackageManager.PERMISSION_GRANTED
+            if (needSms || needContacts) {
+                addView(View(this@MainActivity), LinearLayout.LayoutParams(0, dp(8)))
+                addView(button("Grant SMS & Contacts access", Look.TONAL) {
+                    val req = buildList {
+                        if (needSms) add(android.Manifest.permission.READ_SMS)
+                        if (needContacts) add(android.Manifest.permission.READ_CONTACTS)
+                    }
+                    requestPermissions(req.toTypedArray(), 3)
+                })
+            }
         })
         showLinkPage(box, keepScroll)
     }

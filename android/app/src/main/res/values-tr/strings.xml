@@ -359,4 +359,6 @@
     <string name="dialer_search_calls">Ad veya numara ara</string>
     <string name="dialer_no_calls">Eşleşen arama yok</string>
     <string name="adb_revoked">Android artık bu eşleştirmeyi kabul etmiyor. Arama sesinin bilgisayar olmadan yeniden başlayabilmesi için tekrar eşleştirin.</string>
+    <string name="ui_wifi_link">Wi-Fi LAN / Hotspot bağlantısı</string>
+    <string name="ui_wifi_link_sub">47821 bağlantı noktasında isteğe bağlı şifreli TCP bağlantısı (varsayılan kapalı). Bluetooth varsayılan olarak kalır.</string>
 </resources>

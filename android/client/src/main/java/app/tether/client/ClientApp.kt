@@ -102,10 +102,8 @@ class ClientApp : Application(), LinkEvents {
         smsSync = SmsProviderSync(
             ctx = this,
             shizuku = shizuku,
-            onLocalRead = { threadId -> main.post { state.markRead(threadId) } },
             log = { journal.add(it) },
         )
-        smsSync.startObserver()
         calls = CallTracker(port, telecom, nameOf = { state.name(it) }, schedule = { ms, b -> main.postDelayed(b, ms) })
         val codecs = if (runCatching { OpusCodec.available() }.getOrDefault(false)) listOf("opus", "pcmu") else listOf("pcmu")
         // Extensions (protocol §7, docs/EXTENDING.md): register yours here. Handlers run on the main thread.
@@ -166,6 +164,7 @@ class ClientApp : Application(), LinkEvents {
     fun problem(kind: String, detail: String? = null) { state.problem = Problem(kind, detail); changed() }
 
     fun pair(code: PairingCode) {
+        smsSync.clear()
         state.wipe()
         LinkService.start(this)
         link.pair(code)
@@ -174,6 +173,7 @@ class ClientApp : Application(), LinkEvents {
     fun unpair() {
         linePrefs.edit().clear().apply()
         link.unpair()
+        smsSync.clear()
         state.wipe()
         notifier.clearAll()
     }
@@ -230,7 +230,10 @@ class ClientApp : Application(), LinkEvents {
     private val effects = object : Effects {
         override fun showSms(m: Sms, from: String?, sim: String?) = notifier.showSms(m, from ?: format(m.addr), sim)
         override fun clearSms(thread: Long) = notifier.clearSms(thread)
-        override fun clearSmsIds(ids: List<Long>) = notifier.clearSmsIds(ids)
+        override fun clearSmsIds(ids: List<Long>) {
+            notifier.clearSmsIds(ids)
+            if (::smsSync.isInitialized) smsSync.deleteRemoteIds(ids)
+        }
         override fun showMissedCall(c: CallEntry, from: String?, sim: String?) {
             // A call that rang in the Phone app is already there as a missed call.
             if (::telecom.isInitialized && telecom.missedInPhoneApp(c.num)) return
@@ -282,7 +285,6 @@ class ClientApp : Application(), LinkEvents {
                     val ids = telecom.phoneAccountIds()
                     if (ids.isNotEmpty()) {
                         shizuku.enablePhoneAccounts(comp, ids)
-                        shizuku.setDefaultOutgoingPhoneAccount(comp, ids.first())
                     }
                 }
             }.start()

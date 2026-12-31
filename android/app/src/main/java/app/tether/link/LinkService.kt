@@ -22,6 +22,7 @@ import app.tether.R
 import app.tether.TetherApp
 import app.tether.adb.Adb
 import app.tether.telecom.TestConnectionService
+import app.tether.core.WifiLink
 import app.tether.ui.MainActivity
 import org.json.JSONObject
 
@@ -42,7 +43,8 @@ class LinkService : Service() {
         app.hub.addListener(uiListener)
         ble = BlePeripheral(this) { t -> app.hub.onTransport(t) }
         startBle()
-        wifiServer = WifiServer(this, app.keys.staticPublic) { t -> app.hub.onTransport(t) }.also { it.start() }
+        wifiServer = WifiServer(this, app.keys.staticPublic) { t -> app.hub.onTransport(t) }
+        if (wifiLinkEnabled()) wifiServer?.start()
         registerReceiver(btReceiver, IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED))
         LinkLog.init(this)
         LinkLog.add("service started")
@@ -88,7 +90,11 @@ class LinkService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (ble?.running != true) startBle()
-        if (wifiServer?.running != true) wifiServer?.start()
+        if (wifiLinkEnabled()) {
+            if (wifiServer?.running != true) wifiServer?.start()
+        } else {
+            wifiServer?.stop()
+        }
         return START_STICKY
     }
 
@@ -109,6 +115,7 @@ class LinkService : Service() {
 
     val peripheral get() = ble
     val wifiPort: Int get() = wifiServer?.port ?: 0
+    private fun wifiLinkEnabled(): Boolean = app.prefs.getBoolean(WifiLink.PREF_ENABLED, false)
 
     private val btReceiver = object : BroadcastReceiver() {
         override fun onReceive(c: Context, i: Intent) {
@@ -200,7 +207,11 @@ class LinkService : Service() {
                             Thread.sleep(2000)
                         }
                     }
-                    if (wifiServer?.running == true) wifiServer?.reannounce() else wifiServer?.start()
+                    if (wifiLinkEnabled()) {
+                        if (wifiServer?.running == true) wifiServer?.reannounce() else wifiServer?.start()
+                    } else {
+                        wifiServer?.stop()
+                    }
                     app.hub.pushStatus()
                 }.start()
             }

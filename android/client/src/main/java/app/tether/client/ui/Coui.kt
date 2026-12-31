@@ -101,6 +101,9 @@ internal data class CouiBlurParams(
  */
 internal data class GlassLayer(val color: Int, val blendMode: BlendMode)
 
+private fun packArgb(alpha: Int, red: Int, green: Int, blue: Int): Int =
+    (alpha shl 24) or (red shl 16) or (green shl 8) or blue
+
 /**
  * Pure-View ColorOS 17 glass recipe: Gaussian blur ([blurDp], converted from 480 dpi px where 3 px = 1 dp)
  * followed by hue-preserving BlendModeColorFilter layers (Overlay / ColorDodge / Luminosity / SrcOver).
@@ -119,7 +122,8 @@ internal data class GlassMaterial(
             val out = blendRgb(layer.color, layer.blendMode, r, g, b)
             r = out[0]; g = out[1]; b = out[2]
         }
-        return Color.rgb(
+        return packArgb(
+            255,
             (r.coerceIn(0f, 1f) * 255f).toInt(),
             (g.coerceIn(0f, 1f) * 255f).toInt(),
             (b.coerceIn(0f, 1f) * 255f).toInt(),
@@ -226,7 +230,7 @@ class CouiRimDrawable(
     private val rimReachPx: Float = 36f,
     private val layerStepPx: Float = 3f,
     private val oval: Boolean = false,
-    private val rimColor: Int = Color.WHITE,
+    private val rimColor: Int,
     private val hairlineStrokePx: Float = 0f,
     private val hairlineColors: IntArray? = null,
 ) : Drawable() {
@@ -251,7 +255,7 @@ class CouiRimDrawable(
         ((1f - (1f - peak.coerceIn(0f, 0.99f)).pow(1f / layers)) * 255f).toInt().coerceIn(0, 255)
 
     private fun withAlpha(color: Int, alpha: Int): Int =
-        Color.argb(alpha, Color.red(color), Color.green(color), Color.blue(color))
+        packArgb(alpha, Color.red(color), Color.green(color), Color.blue(color))
 
     override fun draw(canvas: Canvas) {
         val b = bounds
@@ -389,18 +393,18 @@ internal fun Context.isNightMode(): Boolean = !resources.getBoolean(R.bool.light
 
 /** Oppo's muted pastel avatar circle colors sampled from ColorOS 17 Phone & Contacts. */
 private val OPPO_PASTEL_AVATARS = intArrayOf(
-    0xFF4A90D9.toInt(), // soft sky blue (Amir Rahimi)
-    0xFFC97A63.toInt(), // soft terracotta (Ahmad Mahdavi)
-    0xFF8C8FE6.toInt(), // soft periwinkle (Mohammad Kordi)
-    0xFFC99758.toInt(), // soft amber (Ali Rasoulabadi)
-    0xFF56A87E.toInt(), // soft sage green
-    0xFF8A75C9.toInt(), // soft lavender
-    0xFF5FA3A8.toInt(), // soft teal
-    0xFFC47B9A.toInt(), // soft rose
+    R.color.avatar_sky_blue, // soft sky blue (Amir Rahimi)
+    R.color.avatar_terracotta, // soft terracotta (Ahmad Mahdavi)
+    R.color.avatar_periwinkle, // soft periwinkle (Mohammad Kordi)
+    R.color.avatar_amber, // soft amber (Ali Rasoulabadi)
+    R.color.avatar_sage, // soft sage green
+    R.color.avatar_lavender, // soft lavender
+    R.color.avatar_teal, // soft teal
+    R.color.avatar_rose, // soft rose
 )
 
-fun couiPastelAvatarColor(name: String): Int =
-    OPPO_PASTEL_AVATARS[abs(name.hashCode()) % OPPO_PASTEL_AVATARS.size]
+fun Context.couiPastelAvatarColor(name: String): Int =
+    getColor(OPPO_PASTEL_AVATARS[abs(name.hashCode()) % OPPO_PASTEL_AVATARS.size])
 
 /**
  * Transparent rim-only overlay drawn over the live bottomSheet RenderEffect backdrop
@@ -411,6 +415,7 @@ fun Context.couiGlassSheetDrawable(radiusDp: Int = Coui.SHEET_RADIUS): Drawable 
     val d = resources.displayMetrics.density
     val dark = isNightMode()
     return CouiRimDrawable(
+        rimColor = col(R.color.mask_white),
         cornerRadiiPx = topRadii(r),
         fillColor = Color.TRANSPARENT,
         topStrength = if (dark) 0.14f else 0.34f,
@@ -435,6 +440,7 @@ fun Context.couiGlassNavDrawable(radiusDp: Int = Coui.NAV_HEIGHT / 2): Drawable 
     val d = resources.displayMetrics.density
     val dark = isNightMode()
     return CouiRimDrawable(
+        rimColor = col(R.color.mask_white),
         cornerRadiiPx = uniformRadii(r),
         fillColor = Color.TRANSPARENT,
         topStrength = if (dark) 0.08f else 0.26f,
@@ -466,11 +472,12 @@ fun Context.couiGlassPillDrawable(radiusDp: Int = 22, oval: Boolean = false, bri
         else intArrayOf(0xF5FFFFFF.toInt(), 0xE6F2F3F5.toInt())
     } else {
         val alpha = if (dark) 0xCC else 0xE0
-        val topTint = Color.argb(alpha, (Color.red(base) + 14).coerceAtMost(255), (Color.green(base) + 14).coerceAtMost(255), (Color.blue(base) + 14).coerceAtMost(255))
-        val botTint = Color.argb(alpha, Color.red(base), Color.green(base), Color.blue(base))
+        val topTint = packArgb(alpha, (Color.red(base) + 14).coerceAtMost(255), (Color.green(base) + 14).coerceAtMost(255), (Color.blue(base) + 14).coerceAtMost(255))
+        val botTint = packArgb(alpha, Color.red(base), Color.green(base), Color.blue(base))
         intArrayOf(topTint, botTint)
     }
     return CouiRimDrawable(
+        rimColor = col(R.color.mask_white),
         cornerRadiiPx = uniformRadii(r),
         fillColors = fill,
         topStrength = if (dark) 0.11f else 0.30f,
@@ -492,8 +499,9 @@ fun Context.couiGreenCallDrawable(radiusDp: Int = 29): Drawable {
     val r = dp(radiusDp).toFloat()
     val d = resources.displayMetrics.density
     return CouiRimDrawable(
+        rimColor = col(R.color.mask_white),
         cornerRadiiPx = uniformRadii(r),
-        fillColors = intArrayOf(0xFF39E24D.toInt(), 0xFF21C834.toInt(), 0xFF16B228.toInt()),
+        fillColors = intArrayOf(col(R.color.call_gradient_start), col(R.color.call_gradient_middle), col(R.color.call_gradient_end)),
         topStrength = 0.28f,
         bottomStrength = 0.16f,
         rimReachPx = 14f * d,
@@ -503,9 +511,9 @@ fun Context.couiGreenCallDrawable(radiusDp: Int = 29): Drawable {
     )
 }
 
-/** Oppo's extracted tabular number typeface, falling back gracefully on older runtimes/Robolectric. */
+/** Be Vietnam Pro (SIL OFL 1.1) number typeface, falling back gracefully on older runtimes/Robolectric. */
 fun Context.couiNumberFont(medium: Boolean = false): Typeface {
-    val resId = if (medium) R.font.oplus_sans_number_medium else R.font.oplus_sans_number_regular
+    val resId = if (medium) R.font.bevietnampro_medium else R.font.bevietnampro_regular
     return runCatching { resources.getFont(resId) }.getOrNull()
         ?: if (medium) Typeface.create("sans-serif-medium", Typeface.NORMAL) else Typeface.DEFAULT
 }
@@ -528,7 +536,7 @@ fun Context.couiCircleIcon(
     iconSizeDp: Int = 20,
     onClick: () -> Unit,
 ): ButtonFrame = ButtonFrame(this).apply {
-    val mask = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.WHITE) }
+    val mask = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(context.getColor(R.color.mask_white)) }
     val fill = couiGlassPillDrawable(sizeDp / 2, oval = true)
     background = RippleDrawable(rippleColor(tintId), fill, mask)
     addView(ImageView(context).apply {
@@ -572,7 +580,7 @@ fun Context.couiSegmented(
                 RippleDrawable(
                     rippleColor(R.color.text),
                     null,
-                    GradientDrawable().apply { cornerRadius = dp(18).toFloat(); setColor(Color.WHITE) },
+                    GradientDrawable().apply { cornerRadius = dp(18).toFloat(); setColor(context.getColor(R.color.mask_white)) },
                 )
             }
             isClickable = true
@@ -594,12 +602,13 @@ fun Context.couiDialKey(
     onLong: (() -> Unit)? = null,
     onClick: () -> Unit,
 ): ButtonFrame = ButtonFrame(this).apply {
-    val fgColor = if (translucent) Color.WHITE else col(R.color.text)
-    val subColor = if (translucent) Color.argb(0x99, 0xFF, 0xFF, 0xFF) else col(R.color.muted)
+    val fgColor = if (translucent) col(R.color.on_accent) else col(R.color.text)
+    val subColor = if (translucent) col(R.color.dial_key_text_secondary) else col(R.color.muted)
     val radius = dp(heightDp / 2).toFloat()
     val d = resources.displayMetrics.density
     val dark = translucent || isNightMode()
     val fill = CouiRimDrawable(
+        rimColor = context.getColor(R.color.mask_white),
         cornerRadiiPx = uniformRadii(radius),
         fillColors = if (dark) {
             intArrayOf(0x2CFFFFFF, 0x18FFFFFF)
@@ -617,7 +626,7 @@ fun Context.couiDialKey(
             intArrayOf(0x66FFFFFF, 0x10000000, 0x0A000000, 0x1A000000)
         },
     )
-    val mask = GradientDrawable().apply { cornerRadius = radius; setColor(Color.WHITE) }
+    val mask = GradientDrawable().apply { cornerRadius = radius; setColor(context.getColor(R.color.mask_white)) }
     val rippleTint = ColorStateList.valueOf(fgColor).withAlpha(0x30)
     background = RippleDrawable(rippleTint, fill, mask)
     val inner = LinearLayout(context).apply {
@@ -850,9 +859,9 @@ private class CouiIncallVfxDrawable(
 /** ColorOS 17 InCallUI atmospheric background: exact ob.c AGSL VFX on Android 13+, gradient fallback below. */
 fun Context.couiIncallBackground(ringing: Boolean = false, ended: Boolean = false): Drawable {
     val glow = when {
-        ended -> Color.argb(0x2E, 0xEB, 0x3B, 0x2F)
-        ringing -> Color.argb(0x36, 0x00, 0xBD, 0x13)
-        else -> Color.argb(0x26, 0x00, 0x97, 0x7B)
+        ended -> col(R.color.incall_glow_ended)
+        ringing -> col(R.color.incall_glow_ringing)
+        else -> col(R.color.incall_glow_default)
     }
     val fallback = GradientDrawable(
         GradientDrawable.Orientation.TOP_BOTTOM,
@@ -896,9 +905,9 @@ fun Context.couiIncallAction(
         else -> col(R.color.incall_btn_off)
     }
     val fgColor = when {
-        solidColorId != null -> Color.WHITE
+        solidColorId != null -> col(R.color.on_accent)
         checked == true -> col(R.color.incall_btn_on_icon)
-        else -> Color.WHITE
+        else -> col(R.color.on_accent)
     }
     val isEndRed = solidColorId == R.color.call_red
     val circle = ButtonFrame(this).apply {
@@ -915,7 +924,7 @@ fun Context.couiIncallAction(
                 setLayerInset(1, inset, 0, inset, dp(6))
             }
         } else fillShape
-        val mask = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.WHITE) }
+        val mask = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(context.getColor(R.color.mask_white)) }
         background = RippleDrawable(ColorStateList.valueOf(fgColor).withAlpha(0x33), buttonBg, mask)
         addView(ImageView(context).apply {
             setImageDrawable(getDrawable(iconId)?.mutate()?.apply { setTint(fgColor) })
@@ -942,7 +951,7 @@ fun Context.couiIncallAction(
         addView(TextView(context).apply {
             this.text = text
             textSize = 12f
-            setTextColor(Color.argb(0xCC, 0xFF, 0xFF, 0xFF))
+            setTextColor(col(R.color.incall_text_secondary))
             gravity = Gravity.CENTER
             textAlignment = View.TEXT_ALIGNMENT_CENTER
             maxLines = 2
@@ -978,13 +987,14 @@ fun android.app.Activity.couiPopupMenu(anchor: View, items: List<Pair<String, ()
     val blurView = ImageView(this).apply {
         scaleType = ImageView.ScaleType.FIT_XY
         // coui_popup_window_background: solid ?couiColorBackgroundTop (#ffffff/#333333).
-        setBackgroundColor(if (dark) 0xFF333333.toInt() else 0xFFFFFFFF.toInt())
+        setBackgroundColor(if (dark) context.getColor(R.color.popup_bg_dark) else context.getColor(R.color.popup_bg_light))
         material.buildRenderEffect(resources.displayMetrics.density, snapshotScale = 0.35f)?.let { setRenderEffect(it) }
     }
     val listCol = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
         setPadding(0, padV, 0, padV)
         background = CouiRimDrawable(
+            rimColor = context.getColor(R.color.mask_white),
             cornerRadiiPx = uniformRadii(radiusPx),
             fillColor = if (dark) 0x99262626.toInt() else 0xBFEEEEEE.toInt(),
             topStrength = if (dark) 0.14f else 0.30f,
@@ -1015,7 +1025,7 @@ fun android.app.Activity.couiPopupMenu(anchor: View, items: List<Pair<String, ()
             background = RippleDrawable(
                 rippleColor(R.color.text),
                 null,
-                android.graphics.drawable.ColorDrawable(Color.WHITE),
+                android.graphics.drawable.ColorDrawable(context.getColor(R.color.mask_white)),
             )
             isClickable = true
             isFocusable = true

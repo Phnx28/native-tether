@@ -11,13 +11,17 @@ import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.net.Socket
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Reliable TCP byte pipe over same Wi-Fi LAN or the SIM phone's Wi-Fi hotspot.
  * Carries the exact same P-256 + AES-GCM framed records as L2CAP/GATT with TCP_NODELAY enabled so
  * Opus frames leave immediately without Nagle batching.
  */
-class WifiTransport(private val socket: Socket) : Transport {
+class WifiTransport(
+    private val socket: Socket,
+    private val onRelease: () -> Unit = {},
+) : Transport {
     override val label = "wifi"
     override val address: String = socket.inetAddress?.hostAddress ?: "?"
     private val out = socket.getOutputStream()
@@ -62,6 +66,7 @@ class WifiTransport(private val socket: Socket) : Transport {
     override fun close() {
         if (!closed.compareAndSet(false, true)) return
         runCatching { socket.close() }
+        onRelease()
     }
 
     companion object {
@@ -80,6 +85,7 @@ class WifiServer(
 ) {
     private val nsd = ctx.getSystemService(NsdManager::class.java)
     private val runningFlag = AtomicBoolean(false)
+    private val activeConns = AtomicInteger(0)
     @Volatile private var server: ServerSocket? = null
     @Volatile var port: Int = 0; private set
     @Volatile private var regListener: NsdManager.RegistrationListener? = null
@@ -102,8 +108,15 @@ class WifiServer(
             try {
                 while (runningFlag.get() && !s.isClosed) {
                     val client = s.accept()
+                    val count = activeConns.incrementAndGet()
+                    if (count > WifiLink.MAX_CONCURRENT_CONNS) {
+                        activeConns.decrementAndGet()
+                        LinkLog.add("wifi rejected from ${client.inetAddress?.hostAddress}: limit reached")
+                        runCatching { client.close() }
+                        continue
+                    }
                     LinkLog.add("wifi accepted from ${client.inetAddress?.hostAddress}")
-                    onTransport(WifiTransport(client))
+                    onTransport(WifiTransport(client) { activeConns.decrementAndGet() })
                 }
             } catch (e: IOException) {
                 if (runningFlag.get()) Log.i(TAG, "wifi accept ended: ${e.message}")

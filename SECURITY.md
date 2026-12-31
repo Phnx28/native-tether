@@ -5,9 +5,10 @@
 Tether carries calls, texts, contacts and call history between two phones you own. The design goal: nobody but
 those two devices can read or inject anything on the link, and no third party is involved at all.
 
-- **No server, no account, no internet.** The phones talk directly over Bluetooth.
+- **No server, no account, no internet required for the link.** The phones talk directly over Bluetooth by default;
+  the optional Wi-Fi LAN/hotspot TCP transport is off unless enabled.
 - **Updates** (the two Android apps, Help › Check for updates) are the only internet the apps use themselves, and only
-  when the user asks or turned on the daily check: they read `api.github.com/repos/amirwmr/tether/releases/latest`
+  when the user asks or turned on the daily check: they read `api.github.com/repos/Phnx28/native-tether/releases/latest`
   and download the release's own APK and `SHA256SUMS` from GitHub. The APK is installed only if its SHA-256 matches
   `SHA256SUMS`, it is this app with a higher version, and it is signed with the same key as the installed app; then
   Android's installer asks the user. A build signed with any other key is never offered.
@@ -18,6 +19,9 @@ those two devices can read or inject anything on the link, and no third party is
   plus one with each side's long-term key, so both are authenticated), then all traffic is sealed with AES-256-GCM under per-direction keys and counters.
   Replayed, reordered or altered records are rejected. The exact construction is in
   [protocol/PROTOCOL.md](protocol/PROTOCOL.md) §3–4.
+- **Optional Wi-Fi LAN/hotspot TCP**: off by default; port 47821. mDNS `_tether-bridge._tcp.` advertises only the
+  8-hex SHA-256 short fingerprint of the host key. It uses the same P-256 + AES-256-GCM handshake and framing as
+  BLE, with an 8 s handshake timeout on the client, 30 s socket read timeout, and a 4-connection limit on the host.
 - **Bluetooth's own security is not relied on.** No characteristic requires Bluetooth encryption and no Bluetooth
   pairing is triggered; an attacker who can talk Bluetooth to either phone still has to break the handshake.
 - **The shell helper** listens only on 127.0.0.1 and accepts the app only after a mutual HMAC challenge-response

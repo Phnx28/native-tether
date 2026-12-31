@@ -44,5 +44,26 @@
     <color name="incall_btn_on_icon">#E6000000</color>
     <color name="call_green">#00BD13</color>
     <color name="call_red">#EB3B2F</color>
+    <color name="mask_white">#FFFFFFFF</color>
+    <color name="incall_text_primary">#FFFFFFFF</color>
+    <color name="incall_text_secondary">#CCFFFFFF</color>
+    <color name="incall_text_tertiary">#B8FFFFFF</color>
+    <color name="dial_key_text_secondary">#99FFFFFF</color>
+    <color name="incall_glow_ended">#2EEB3B2F</color>
+    <color name="incall_glow_ringing">#3600BD13</color>
+    <color name="incall_glow_default">#2600977B</color>
+    <color name="call_gradient_start">#FF39E24D</color>
+    <color name="call_gradient_middle">#FF21C834</color>
+    <color name="call_gradient_end">#FF16B228</color>
+    <color name="avatar_sky_blue">#FF4A90D9</color>
+    <color name="avatar_terracotta">#FFC97A63</color>
+    <color name="avatar_periwinkle">#FF8C8FE6</color>
+    <color name="avatar_amber">#FFC99758</color>
+    <color name="avatar_sage">#FF56A87E</color>
+    <color name="avatar_lavender">#FF8A75C9</color>
+    <color name="avatar_teal">#FF5FA3A8</color>
+    <color name="avatar_rose">#FFC47B9A</color>
+    <color name="popup_bg_dark">#FF333333</color>
+    <color name="popup_bg_light">#FFFFFFFF</color>
     <bool name="light_bars">true</bool>
 </resources>
