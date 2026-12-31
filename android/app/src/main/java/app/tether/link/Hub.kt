@@ -429,9 +429,13 @@ class Hub(private val app: TetherApp) : ConnectionListener {
             T.CALL_MUTE -> if (c === audio.target) audio.uplinkMuted = m.b.optBoolean("on")
             T.CALL_DTMF -> m.b.optString("d").firstOrNull()?.let { CallRegistry.dtmf(m.b.optString("cid"), it) }
             T.CALL_DIAL -> bg {
-                if (!dry(c)) audio.claim(c)
+                if (!dry(c)) {
+                    audio.claim(c)
+                    audio.preQuietForDial()
+                }
                 val sub = if (m.b.has("sub")) m.b.getInt("sub") else null
                 val err = CallRegistry.dial(app, m.b.optString("num"), sub, dry(c))
+                if (err != null && !dry(c)) audio.restoreVolumeIfIdle()
                 c.send(Message(T.CALL_DIALED, JSONObject().put("ok", err == null).apply { err?.let { put("err", it) } }, re = m.id))
             }
             // Link tab switches on the iPhone: mobile data, Wi-Fi hotspot, Bluetooth tethering (via the helper)
@@ -1600,6 +1604,22 @@ class Hub(private val app: TetherApp) : ConnectionListener {
             lock.lock()
             try { if (!running && savedVolume.saved) { LinkLog.add("call audio: the call volume lowered by an earlier run is put back"); quietLocalEarpiece(false) } }
             finally { lock.unlock() }
+        }
+
+        /** Drops earpiece volume right when an outgoing call starts dialing, before Telecom finishes setting up the call. */
+        fun preQuietForDial() {
+            audioCtl.execute {
+                lock.lock()
+                try { quietLocalEarpiece(true) } finally { lock.unlock() }
+            }
+        }
+
+        /** Restores pre-quieted earpiece volume if a dial failed before any call started. */
+        fun restoreVolumeIfIdle() {
+            audioCtl.execute {
+                lock.lock()
+                try { if (!running && CallRegistry.active().isEmpty()) quietLocalEarpiece(false) } finally { lock.unlock() }
+            }
         }
 
         fun pause() { paused = true; audioCtl.submit { reconcile() }.get() }

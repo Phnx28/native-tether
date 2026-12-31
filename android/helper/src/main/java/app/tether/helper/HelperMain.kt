@@ -466,6 +466,13 @@ object HelperMain {
                     cap?.drain(rate)
                     startStreams(rate, gen)
                     pathsOpen = true
+                    // MediaTek/HyperOS can clear or ignore DL mute written before AudioALSAPlaybackHandlerVoice starts.
+                    if (localMuted && fwd?.on != true) {
+                        val localErrs = JSONArray()
+                        val localActive = CallAudio.localCallAudio(muted = true, mic = false, errors = localErrs)
+                        for (i in 0 until localErrs.length()) errs.add(localErrs.optString(i))
+                        localNote = localActive.note; localOk = localActive.ok
+                    }
                     applyMic(rate)
                     if (fwd?.on == true) startFwdWatch(gen)
                     startErrors = errors
