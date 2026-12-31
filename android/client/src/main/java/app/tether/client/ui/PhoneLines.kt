@@ -2,7 +2,6 @@ package app.tether.client.ui
 
 import android.annotation.SuppressLint
 import android.app.Activity
-import android.app.AlertDialog
 import android.app.role.RoleManager
 import android.content.Context
 import android.content.Intent
@@ -98,7 +97,7 @@ internal fun Activity.pickLine(number: String, configure: Boolean = false, force
         Toast.makeText(this, R.string.err_not_connected, Toast.LENGTH_LONG).show()
         return
     }
-    AlertDialog.Builder(this).setTitle(if (configure) getString(R.string.default_line) else getString(R.string.call_number, app.displayName(n)))
+    CouiAlertDialogBuilder(this).setTitle(if (configure) getString(R.string.default_line) else getString(R.string.call_number, app.displayName(n)))
         .setSingleChoiceItems(labels.toTypedArray(), lines.indexOfFirst { it.key == selected }) { dialog, i ->
             dialog.dismiss()
             val line = lines.getOrNull(i)

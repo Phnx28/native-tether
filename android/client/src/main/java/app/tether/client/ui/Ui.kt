@@ -25,6 +25,32 @@ import app.tether.client.model.Problem
 fun barPadding(bars: IntArray, imeBottom: Int): IntArray =
     intArrayOf(bars[0], bars[1], bars[2], maxOf(bars[3], imeBottom))
 
+/** ColorOS 17 in-call window: transparent bars, no contrast scrim, and layout behind both system bars. */
+fun Activity.couiInCallWindow() {
+    // ManagedCallActivity applies this before setContentView; obtaining decor first initializes it.
+    val decor = window.decorView
+    window.statusBarColor = android.graphics.Color.TRANSPARENT
+    window.navigationBarColor = android.graphics.Color.TRANSPARENT
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+        window.isStatusBarContrastEnforced = false
+        window.isNavigationBarContrastEnforced = false
+    }
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+        window.setDecorFitsSystemWindows(false)
+        window.insetsController?.setSystemBarsAppearance(
+            0,
+            android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS,
+        )
+    }
+    @Suppress("DEPRECATION")
+    decor.systemUiVisibility =
+        View.SYSTEM_UI_FLAG_LAYOUT_STABLE or
+        View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION or
+        View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+    // WindowManager.LayoutParams.COLOR_MODE_WIDE_COLOR_GAMUT (1), requested where supported.
+    window.attributes = window.attributes.apply { colorMode = 1 }
+}
+
 /**
  * Draws [root] edge to edge and pads it by the system bars, the cutout and the keyboard (#12). Android 15+ draws apps
  * with targetSdk 35+ behind the bars and ignores adjustResize, so text went behind the navigation bar and the

@@ -2,7 +2,7 @@ package app.tether.client.update
 
 import app.tether.client.R
 import android.app.Activity
-import android.app.AlertDialog
+import app.tether.client.ui.CouiAlertDialogBuilder
 import android.widget.Toast
 
 /**
@@ -48,7 +48,7 @@ object UpdateUi {
         when (u.tap(a, inCall)) {
             Updater.Tap.DONE -> Unit
             Updater.Tap.IN_CALL -> Toast.makeText(a, R.string.update_wait_for_call, Toast.LENGTH_LONG).show()
-            Updater.Tap.NEED_INSTALL_PERMISSION -> AlertDialog.Builder(a)
+            Updater.Tap.NEED_INSTALL_PERMISSION -> CouiAlertDialogBuilder(a)
                 .setTitle(R.string.update_install)
                 .setMessage(R.string.update_permission)
                 .setNegativeButton(android.R.string.cancel, null)

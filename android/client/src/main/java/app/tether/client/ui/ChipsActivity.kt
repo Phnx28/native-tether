@@ -1,7 +1,6 @@
 package app.tether.client.ui
 
 import android.app.Activity
-import android.app.AlertDialog
 import android.content.Intent
 import android.os.Bundle
 import android.view.DragEvent
@@ -23,7 +22,9 @@ class ChipsActivity : Activity() {
         super.onCreate(savedInstanceState)
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(col(R.color.background)) }
         val header = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; isBaselineAligned = false; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(4), dp(10), dp(16), dp(4)) }
-        header.addView(iconButton(R.drawable.ic_arrow_back, getString(R.string.back)) { finish() })
+        header.addView(couiCircleIcon(R.drawable.ic_arrow_back_oppo, getString(R.string.back), sizeDp = 42, iconSizeDp = 20) { finish() }.apply {
+            (layoutParams as LinearLayout.LayoutParams).marginStart = 0
+        })
         header.addView(label(getString(R.string.chips_arrange), size = 19f, bold = true).apply { setPadding(dp(8), 0, dp(8), 0) }.weight())
         root.addView(header)
         box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(4), dp(16), dp(24)) }
@@ -43,7 +44,12 @@ class ChipsActivity : Activity() {
         val sort = app.chatSort
         box.removeAllViews()
         box.addView(label(getString(R.string.chips_help), R.color.muted, 13f).apply { setPadding(dp(4), 0, dp(4), dp(10)) })
-        val card = card()
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(12), dp(16), dp(12))
+            background = couiCardBackground()
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) }
+        }
         card.addView(row("all", getString(R.string.chats_all), getString(R.string.chips_all_note), false, movable = false))
         // The chips that move: dragged by their handle (or a long press on the row), dropped anywhere in this list.
         val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
@@ -61,7 +67,7 @@ class ChipsActivity : Activity() {
                     iconButton(R.drawable.ic_edit, getString(R.string.folder_edit), R.color.text) {
                         startActivity(Intent(this, FolderActivity::class.java).putExtra(FolderActivity.EXTRA_ID, f.id)) },
                     iconButton(R.drawable.ic_delete, getString(R.string.folder_delete), R.color.bad) {
-                        AlertDialog.Builder(this).setMessage(getString(R.string.folder_delete_confirm, f.name))
+                        CouiAlertDialogBuilder(this).setMessage(getString(R.string.folder_delete_confirm, f.name))
                             .setPositiveButton(R.string.delete) { _, _ -> sort.remove(f.id); render() }
                             .setNegativeButton(android.R.string.cancel, null).show()
                     }))

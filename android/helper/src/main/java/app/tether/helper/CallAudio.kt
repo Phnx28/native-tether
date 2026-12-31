@@ -686,8 +686,10 @@ object CallAudio {
      *   volume only. Its HAL has no microphone key; Android's mic mute (Telecom) mutes the whole Tx path unless the
      *   injection is the in-call music use case (hardware/qcom/audio voice.c, voice_set_mic_mute), which the
      *   interception track is not.
-     * - MediaTek: Set_SpeechCall_DL_Mute / Set_SpeechCall_UL_Mute (the UL key mutes the microphone source only). The
-     *   Android mic mute must NOT be used: there it mutes the whole uplink, injected audio included.
+     * - MediaTek: Set_SpeechCall_DL_Mute / Set_SpeechCall_UL_Mute (the UL key mutes the microphone source only) plus
+     *   Set_BGS_DL_Mute / Set_BGS_UL_Mute (mutes the modem background-sound player's earpiece path while keeping
+     *   injected uplink unmuted). The Android mic mute must NOT be used: there it mutes the whole uplink, injected
+     *   audio included.
      * - Others (Google Tensor, unknown): as Qualcomm, the volume hold and no stream mute (the same audio policy); for the
      *   mic only Android's mic mute.
      * [vendorMicKeys]: the vendor has its own microphone key, which mutes the microphone at its source (used
@@ -775,7 +777,7 @@ object CallAudio {
                     VendorKeys.written(muted)
                     localKeys(mode, muted, mic).forEach { am.setParameters(it) }
                     if (!muted) VendorKeys.cleared()
-                    Local("mediatek dl=$v ul=$m", true)
+                    Local("mediatek dl=$v ul=$m bgs_dl=$v bgs_ul=0", true)
                 }
                 Silence.SAMSUNG_QUALCOMM -> {
                     // Not Samsung's call keys (#13): the Qualcomm HAL's Rx device mute, and no stream mute (see Silence).
@@ -809,7 +811,7 @@ object CallAudio {
     fun mergeLocal(local: String, mic: String): String {
         val kv = mic.substringAfterLast(' ')
         val key = kv.substringBefore('=') + "="
-        return if (local.contains(key)) local.replace(Regex(Regex.escape(key) + "\\d"), kv) else mic
+        return if (local.contains(key)) local.replace(Regex("(?<![a-z_])" + Regex.escape(key) + "\\d"), kv) else mic
     }
 
     /** Only the vendor's microphone key, for a running call (the uplink check undoing it, the user's setting changing). */
@@ -837,7 +839,7 @@ object CallAudio {
         val m = if (muted && mic) "1" else "0"
         return when (silence) {
             Silence.SAMSUNG -> listOf("l_voice_rx_control_mode=$v", "l_voice_tx_control_mode=$m")
-            Silence.MEDIATEK -> listOf("Set_SpeechCall_DL_Mute=$v", "Set_SpeechCall_UL_Mute=$m")
+            Silence.MEDIATEK -> listOf("Set_SpeechCall_DL_Mute=$v", "Set_SpeechCall_UL_Mute=$m", "Set_BGS_DL_Mute=$v", "Set_BGS_UL_Mute=0")
             Silence.SAMSUNG_QUALCOMM -> listOf(rxDeviceMute(muted))
             Silence.QUALCOMM, Silence.OTHER -> emptyList()
         }
@@ -865,7 +867,7 @@ object CallAudio {
      * else Samsung's (also on a phone where a 1.2.x helper set them).
      */
     fun restoreKeys(silence: Silence): List<String> = when (silence) {
-        Silence.MEDIATEK -> listOf("Set_SpeechCall_DL_Mute=0", "Set_SpeechCall_UL_Mute=0")
+        Silence.MEDIATEK -> listOf("Set_SpeechCall_DL_Mute=0", "Set_SpeechCall_UL_Mute=0", "Set_BGS_DL_Mute=0", "Set_BGS_UL_Mute=0")
         else -> listOf("l_voice_rx_control_mode=0", "l_voice_tx_control_mode=0")
     }
 

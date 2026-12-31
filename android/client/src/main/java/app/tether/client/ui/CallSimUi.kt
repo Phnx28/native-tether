@@ -1,7 +1,6 @@
 package app.tether.client.ui
 
 import android.app.Activity
-import android.app.AlertDialog
 import android.content.Context
 import android.view.View
 import android.widget.LinearLayout
@@ -41,7 +40,7 @@ internal fun Activity.callChoosingSim(number: String, rememberedFor: String? = n
 /** "Ask every time": the SIMs by name, the call starts on the one tapped. */
 internal fun Activity.askSim(number: String) {
     val sims = app.state.sims
-    AlertDialog.Builder(this).setTitle(getString(R.string.call_number, app.displayName(number)))
+    CouiAlertDialogBuilder(this).setTitle(getString(R.string.call_number, app.displayName(number)))
         .setItems(sims.map { simLabel(it) }.toTypedArray()) { _, w -> app.dial(number, sims[w].sub) }
         .setNegativeButton(android.R.string.cancel, null).show()
 }
@@ -65,7 +64,7 @@ internal fun Activity.callSimRow(): View? {
         addView(row(
             label(getString(R.string.call_sim), size = 16f).weight(),
             button(word(current), Look.TONAL, iconId = R.drawable.ic_call) {
-                AlertDialog.Builder(this@callSimRow).setTitle(R.string.call_sim)
+                CouiAlertDialogBuilder(this@callSimRow).setTitle(R.string.call_sim)
                     .setSingleChoiceItems(choices.map(::word).toTypedArray(), choices.indexOf(current)) { d, w -> app.callSim = choices[w]; d.dismiss() }
                     .setNegativeButton(android.R.string.cancel, null).show()
             }.apply { contentDescription = getString(R.string.call_sim) + ", " + word(current) },

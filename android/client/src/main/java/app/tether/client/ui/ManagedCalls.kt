@@ -104,6 +104,7 @@ class ManagedCallActivity : Activity() {
         super.onCreate(state)
         setShowWhenLocked(true)
         setTurnScreenOn(true)
+        couiInCallWindow()
         keys = intent.getBooleanExtra("keys", false)
     }
     override fun onNewIntent(intent: Intent) {
@@ -150,7 +151,7 @@ class ManagedCallActivity : Activity() {
             box.addView(answerSwipe { if (c.state == Call.STATE_RINGING) c.answer(VideoProfile.STATE_AUDIO_ONLY) })
             val replies = c.cannedTextResponses.orEmpty().filter { it.isNotBlank() }
             if (replies.isNotEmpty() && c.details.can(Call.Details.CAPABILITY_RESPOND_VIA_TEXT)) action(R.string.decline_text) {
-                android.app.AlertDialog.Builder(this).setTitle(R.string.decline_text)
+                CouiAlertDialogBuilder(this).setTitle(R.string.decline_text)
                     .setItems(replies.toTypedArray()) { _, i ->
                         if (c in s.live && c.state == Call.STATE_RINGING) c.reject(true, replies[i])
                     }.show()
@@ -184,7 +185,7 @@ class ManagedCallActivity : Activity() {
                     val routes = listOf(CallAudioState.ROUTE_EARPIECE to R.string.route_earpiece,
                         CallAudioState.ROUTE_WIRED_HEADSET to R.string.route_wired, CallAudioState.ROUTE_BLUETOOTH to R.string.route_bluetooth,
                         CallAudioState.ROUTE_SPEAKER to R.string.route_speaker).filter { (r, _) -> (audio?.supportedRouteMask ?: 0) and r != 0 }
-                    android.app.AlertDialog.Builder(this).setItems(routes.map { getString(it.second) }.toTypedArray()) { _, i ->
+                    CouiAlertDialogBuilder(this).setItems(routes.map { getString(it.second) }.toTypedArray()) { _, i ->
                         s.setAudioRoute(routes[i].first)
                     }.show()
                 }))

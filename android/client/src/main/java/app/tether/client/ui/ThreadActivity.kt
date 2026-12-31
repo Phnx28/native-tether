@@ -2,7 +2,6 @@ package app.tether.client.ui
 
 import app.tether.client.model.NumberShape
 import android.app.Activity
-import android.app.AlertDialog
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.text.util.Linkify
@@ -63,6 +62,8 @@ class ThreadActivity : Activity() {
     private var backCb: Any? = null
     /** A text to show when the conversation opens (from the Starred screen): scrolled to and briefly lit. */
     private var focus: Long? = null
+    /** Incoming rows already given the one-shot 600ms show animation in this conversation. */
+    private val animatedIncoming = mutableSetOf<Long>()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -134,7 +135,7 @@ class ThreadActivity : Activity() {
         }
         subtitle = label(app.format(address), R.color.muted, 12f).apply {
             setSingleLine(); ellipsize = android.text.TextUtils.TruncateAt.END; setPadding(0, dp(1), 0, 0)
-            typeface = couiNumberFont(); textDirection = View.TEXT_DIRECTION_LTR
+            textDirection = View.TEXT_DIRECTION_LTR
             visibility = if (app.state.name(address) != null) View.VISIBLE else View.GONE
         }
         titleCol.addView(title)
@@ -163,9 +164,10 @@ class ThreadActivity : Activity() {
 
         // Floating ColorOS 17 frosted-glass pill composer (img 5).
         val compMat = GlassMaterials.bottomBar(dark)
-        val compRadius = dp(Coui.COMPOSE_RADIUS + 2).toFloat()
+        val compRadius = dp(Coui.COMPOSE_RADIUS).toFloat()
         composerWrap = android.widget.FrameLayout(this).apply {
-            elevation = dp(10).toFloat()
+            // Messages uses an 8dp ordinary shadow (#8a000000), not a generic 10dp elevation.
+            elevation = dp(8).toFloat()
             clipToOutline = true
             outlineProvider = object : android.view.ViewOutlineProvider() {
                 override fun getOutline(view: View, outline: android.graphics.Outline) {
@@ -187,7 +189,8 @@ class ThreadActivity : Activity() {
             minimumHeight = dp(Coui.COMPOSE_HEIGHT)
             background = CouiRimDrawable(
                 cornerRadiiPx = floatArrayOf(compRadius, compRadius, compRadius, compRadius, compRadius, compRadius, compRadius, compRadius),
-                fillColor = if (dark) 0x55222224 else 0xB3FFFFFF.toInt(),
+                // mms_compose_input_bar_bg: ?couiColorBar (#fafafa/#1e1e1e), alpha 250.
+                fillColor = if (dark) 0xFA1E1E1E.toInt() else 0xFAFAFAFA.toInt(),
                 topStrength = if (dark) 0.14f else 0.30f,
                 bottomStrength = if (dark) 0.18f else 0.34f,
                 rimReachPx = dp(12).toFloat(),
@@ -395,6 +398,8 @@ class ThreadActivity : Activity() {
     private fun bubble(item: ThreadLayout.Item.Msg): View {
         val m = item.sms
         val mine = ThreadLayout.mine(m)
+        val age = System.currentTimeMillis() - m.date
+        val animateIncoming = !mine && m.box == 1 && age >= 0L && age <= 500L && animatedIncoming.add(m.id)
         val picking = picked != null
         val isPicked = picked?.contains(m.id) == true
         val starred = app.state.isStarred(m.id)
@@ -425,6 +430,9 @@ class ThreadActivity : Activity() {
         val body = SnapBubbleTextView(this, dp(Coui.BUBBLE_SNAP_DP)).apply {
             textSize = 16f
             setTextColor(col(BubbleColors.text(mine)))
+            gravity = Gravity.CENTER_VERTICAL
+            ellipsize = android.text.TextUtils.TruncateAt.END
+            maxHeight = dp(Coui.BUBBLE_MAX_HEIGHT_DP)
             textAlignment = View.TEXT_ALIGNMENT_VIEW_START
             setPadding(dp(Coui.BUBBLE_PAD_H_DP), dp(Coui.BUBBLE_PAD_V_DP), dp(Coui.BUBBLE_PAD_H_DP), dp(Coui.BUBBLE_PAD_V_DP))
             background = GradientDrawable().apply {
@@ -472,6 +480,15 @@ class ThreadActivity : Activity() {
         if (mine) side?.let { wrap.addView(it) }
         wrap.addView(body, LinearLayout.LayoutParams(-2, -2))
         if (!mine) side?.let { wrap.addView(it) }
+        if (animateIncoming) {
+            // The shipped resource starts the item at alpha 0 and restores it to 1 while the bubble/metadata animate.
+            wrap.alpha = 0f
+            wrap.post {
+                wrap.alpha = 1f
+                body.startAnimation(android.view.animation.AnimationUtils.loadAnimation(this@ThreadActivity, R.anim.coui_bubble_show))
+                side?.startAnimation(android.view.animation.AnimationUtils.loadAnimation(this@ThreadActivity, R.anim.coui_metadata_show))
+            }
+        }
         val code = if (picking) null else m.verificationCode()
         if (code == null) return wrap
         return LinearLayout(this).apply {
@@ -532,7 +549,7 @@ class ThreadActivity : Activity() {
             if (allStarred) R.color.warn else R.color.text) { s.setStarred(sel.map { it.id }, !allStarred); stopPicking() }
         act(R.drawable.ic_copy, getString(R.string.copy)) { copyText(sel.joinToString("\n\n") { it.body }); stopPicking() }
         act(R.drawable.ic_delete, getString(R.string.delete), R.color.bad) {
-            AlertDialog.Builder(this).setMessage(getString(R.string.delete_texts_confirm, sel.size))
+            CouiAlertDialogBuilder(this).setMessage(getString(R.string.delete_texts_confirm, sel.size))
                 .setPositiveButton(R.string.delete) { _, _ -> s.deleteMessages(sel.map { it.id }); stopPicking() }
                 .setNegativeButton(android.R.string.cancel, null).show()
         }
@@ -549,7 +566,7 @@ class ThreadActivity : Activity() {
             addView(label(getString(R.string.select_text_hint), R.color.muted, 13f).apply { setPadding(dp(24), dp(4), dp(24), dp(4)) })
             addView(android.widget.ScrollView(context).apply { addView(tv) })
         }
-        AlertDialog.Builder(this).setTitle(R.string.select_text).setView(box)
+        CouiAlertDialogBuilder(this).setTitle(R.string.select_text).setView(box)
             .setPositiveButton(R.string.copy_all) { _, _ -> copyText(m.body); stopPicking() }
             .setNegativeButton(R.string.done_selecting, null).show()
     }
@@ -571,7 +588,7 @@ class ThreadActivity : Activity() {
 
     private fun pickSim() {
         val sims = app.state.sims
-        AlertDialog.Builder(this).setItems(sims.map { it.name.ifEmpty { getString(R.string.sim_n, it.slot + 1) } }.toTypedArray()) { _, w ->
+        CouiAlertDialogBuilder(this).setItems(sims.map { it.name.ifEmpty { getString(R.string.sim_n, it.slot + 1) } }.toTypedArray()) { _, w ->
             sub = sims[w].sub; app.state.setPreferredSim(sub, address); render()
         }.show()
     }
@@ -636,7 +653,7 @@ class ThreadActivity : Activity() {
                 s.setBlocked(address, !blocked)
             },
             getString(R.string.delete_conversation) to {
-                AlertDialog.Builder(this).setMessage(R.string.delete_conversation_confirm)
+                CouiAlertDialogBuilder(this).setMessage(R.string.delete_conversation_confirm)
                     .setPositiveButton(R.string.delete) { _, _ -> if (thread != Long.MIN_VALUE) s.deleteConversation(thread); finish() }
                     .setNegativeButton(android.R.string.cancel, null).show()
             },

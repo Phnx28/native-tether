@@ -3,11 +3,19 @@
     android:shareInterpolator="false"
     android:zAdjustment="top">
     <translate
-        android:duration="350"
+        android:duration="283"
         android:fillAfter="true"
         android:fillBefore="false"
         android:fillEnabled="true"
-        android:fromXDelta="100%"
+        android:fromXDelta="25%"
         android:interpolator="@anim/coui_open_enter_curve"
         android:toXDelta="0%" />
+    <alpha
+        android:duration="67"
+        android:fillAfter="true"
+        android:fillBefore="false"
+        android:fillEnabled="true"
+        android:fromAlpha="0.0"
+        android:interpolator="@anim/coui_open_enter_curve"
+        android:toAlpha="1.0" />
 </set>

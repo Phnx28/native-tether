@@ -1,7 +1,6 @@
 package app.tether.client.ui
 
 import android.app.Activity
-import android.app.AlertDialog
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
@@ -11,7 +10,6 @@ import android.text.Editable
 import android.text.TextWatcher
 import android.view.Gravity
 import android.view.View
-import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ListView
 import android.widget.TextView
@@ -30,7 +28,7 @@ class StarredActivity : Activity() {
     private var address: String? = null
     private lateinit var list: ListView
     private lateinit var count: TextView
-    private lateinit var empty: TextView
+    private lateinit var empty: View
     private var query = ""
     private val listener: () -> Unit = { render() }
 
@@ -40,15 +38,16 @@ class StarredActivity : Activity() {
         address = intent.getStringExtra(EXTRA_ADDRESS)
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(col(R.color.background)) }
         val header = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; isBaselineAligned = false; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(4), dp(10), dp(16), dp(4)) }
-        header.addView(iconButton(R.drawable.ic_arrow_back, getString(R.string.back)) { finish() })
+        header.addView(couiCircleIcon(R.drawable.ic_arrow_back_oppo, getString(R.string.back), sizeDp = 42, iconSizeDp = 20) { finish() }.apply {
+            (layoutParams as LinearLayout.LayoutParams).marginStart = 0
+        })
         header.addView(label(address?.let { app.displayName(it) } ?: getString(R.string.starred_messages), size = 19f, bold = true).apply {
             setSingleLine(); ellipsize = android.text.TextUtils.TruncateAt.END; setPadding(dp(8), 0, dp(8), 0) }.weight())
         count = label("", R.color.warn, 14f, bold = true).apply {
             setCompoundDrawablesRelative(icon(R.drawable.ic_star, R.color.warn, 16), null, null, null); compoundDrawablePadding = dp(4) }
         header.addView(count)
         root.addView(header)
-        root.addView(EditText(this).apply {
-            hint = getString(R.string.search_starred); setSingleLine(); setTextColor(col(R.color.text)); setHintTextColor(col(R.color.muted))
+        root.addView(couiTextField(getString(R.string.search_starred)).apply {
             addTextChangedListener(object : TextWatcher {
                 override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
                 override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
@@ -56,8 +55,7 @@ class StarredActivity : Activity() {
             })
         }, LinearLayout.LayoutParams(-1, -2).apply { setMargins(dp(16), 0, dp(16), dp(4)) })
         list = ListView(this).apply { divider = null; selector = android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT) }
-        empty = label(getString(R.string.starred_empty), R.color.muted, 14f).apply {
-            gravity = Gravity.CENTER; textAlignment = View.TEXT_ALIGNMENT_CENTER; setPadding(dp(32), dp(48), dp(32), 0); visibility = View.GONE }
+        empty = couiEmptyState(R.drawable.ic_star, getString(R.string.starred_empty)).apply { visibility = View.GONE }
         root.addView(android.widget.FrameLayout(this).apply { addView(list); addView(empty) }, LinearLayout.LayoutParams(-1, 0, 1f))
         setContentView(root)
         fitSystemBars(root)
@@ -127,7 +125,8 @@ class StarredActivity : Activity() {
         }
         return LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            background = android.graphics.drawable.RippleDrawable(rippleColor(R.color.text), null, null)
+            background = couiListItemBackground()
+            isDuplicateParentStateEnabled = true
             addView(line)
             if (!last) addView(View(context).apply { setBackgroundColor(android.content.res.ColorStateList.valueOf(col(R.color.muted)).withAlpha(0x55).defaultColor) },
                 LinearLayout.LayoutParams(-1, dp(1)).apply { marginStart = dp(16 + 48 + 14) })
@@ -167,7 +166,7 @@ class StarredActivity : Activity() {
     }
 
     private fun menu(m: Sms) {
-        AlertDialog.Builder(this).setItems(arrayOf(getString(R.string.unstar), getString(R.string.copy))) { _, w ->
+        CouiAlertDialogBuilder(this).setItems(arrayOf(getString(R.string.unstar), getString(R.string.copy))) { _, w ->
             when (w) {
                 0 -> app.state.setStarred(listOf(m.id), false)
                 1 -> {

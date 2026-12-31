@@ -42,22 +42,16 @@ class UssdActivity : Activity() {
         root.addView(label(getString(R.string.ussd_note), R.color.muted, 13f).apply { setPadding(0, dp(4), 0, dp(8)) })
         simRow = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         root.addView(simRow)
-        code = EditText(this).apply {
-            hint = getString(R.string.ussd_hint); textSize = 24f; setSingleLine()
-            setTextColor(col(R.color.text)); setHintTextColor(col(R.color.muted))
+        code = couiTextField(getString(R.string.ussd_hint), intent.getStringExtra(EXTRA_CODE)?.let(UssdCodes::clean) ?: "").apply {
             inputType = InputType.TYPE_CLASS_PHONE; imeOptions = EditorInfo.IME_ACTION_SEND
             textDirection = View.TEXT_DIRECTION_LTR; textAlignment = View.TEXT_ALIGNMENT_VIEW_START
-            setText(intent.getStringExtra(EXTRA_CODE)?.let(UssdCodes::clean) ?: "")
-            setSelection(text.length)
             setOnEditorActionListener { _, id, _ -> if (id == EditorInfo.IME_ACTION_SEND) { send(); true } else false }
         }
         root.addView(code, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
         root.addView(button(getString(R.string.ussd_send), iconId = R.drawable.ic_call) { send() })
         answerBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         root.addView(answerBox, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
-        reply = EditText(this).apply {
-            hint = getString(R.string.ussd_reply_hint); textSize = 20f; setSingleLine()
-            setTextColor(col(R.color.text)); setHintTextColor(col(R.color.muted))
+        reply = couiTextField(getString(R.string.ussd_reply_hint)).apply {
             inputType = InputType.TYPE_CLASS_PHONE; imeOptions = EditorInfo.IME_ACTION_SEND
             textDirection = View.TEXT_DIRECTION_LTR
             setOnEditorActionListener { _, id, _ -> if (id == EditorInfo.IME_ACTION_SEND) { sendReply(); true } else false }
@@ -143,7 +137,12 @@ class UssdActivity : Activity() {
         when {
             pending != null -> answerBox.addView(label(getString(R.string.ussd_waiting, pending), R.color.muted, 15f))
             a != null -> {
-                val box = card()
+                val box = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(dp(16), dp(12), dp(16), dp(12))
+                    background = couiCardBackground()
+                    layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) }
+                }
                 box.addView(label(a.code, R.color.accent, 13f, bold = true).apply { textDirection = View.TEXT_DIRECTION_LTR })
                 if (a.ok) box.addView(label(a.text.orEmpty(), size = 17f).apply { setTextIsSelectable(true); setPadding(0, dp(6), 0, dp(6)) })
                 else box.addView(label(if (a.err == Problem.NO_ANSWER) getString(R.string.err_no_answer) else a.err ?: getString(R.string.ussd_failed), R.color.warn, 15f))
@@ -170,7 +169,7 @@ class UssdActivity : Activity() {
         recentBox.removeAllViews()
         val r = recent()
         if (r.isNotEmpty()) {
-            recentBox.addView(label(upper(getString(R.string.ussd_recent)), R.color.accent, 12f, bold = true))
+            recentBox.addView(couiSectionLabel(getString(R.string.ussd_recent)))
             for (c in r) recentBox.addView(button(c, Look.TEXT) { code.setText(c); send(c) }.apply {
                 textDirection = View.TEXT_DIRECTION_LTR; gravity = Gravity.START or Gravity.CENTER_VERTICAL
             })

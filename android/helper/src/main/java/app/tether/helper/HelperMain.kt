@@ -356,6 +356,13 @@ object HelperMain {
                 up.clear()
                 stats.activated()
                 activeEpoch++
+                // MediaTek/HyperOS speech drivers can reset or ignore DL mute until the call becomes active.
+                if (running && pathsOpen && localMuted && fwd?.on != true) synchronized(planLock) {
+                    val localErrs = JSONArray()
+                    val local = CallAudio.localCallAudio(muted = true, mic = plan.vendorMic, errors = localErrs)
+                    localNote = local.note; localOk = local.ok
+                    if (localErrs.length() > 0) ShellEnv.log("active local mute errors: $localErrs")
+                }
                 ShellEnv.log("call active: uplink starts now")
             } else activeSinceMs = -1
         }

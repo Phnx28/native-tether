@@ -39,6 +39,7 @@ internal object Coui {
     const val CARD_RADIUS = 20
     const val SHEET_RADIUS = 32
     const val PILL_RADIUS = 28
+    const val DIALOG_RADIUS = 18
     const val COMPOSE_RADIUS = 24
     const val COMPOSE_HEIGHT = 50
     const val SEARCH_HEIGHT = 46
@@ -53,12 +54,21 @@ internal object Coui {
     const val CALL_LOG_HEIGHT = 72
     const val CONTACT_ROW_HEIGHT = 62
     const val CONV_ROW_HEIGHT = 80
+    const val CONV_AVATAR_SIZE = 36
+    const val CONV_ROW_INSET = 8
+    const val CONV_ROW_RADIUS = 12
+    const val CONV_NAME_TEXT_SP = 16f
+    const val CONV_SECONDARY_TEXT_SP = 14f
+    const val MESSAGE_LIST_TOP_PADDING = 8
+    const val MESSAGE_LIST_BOTTOM_PADDING = 70
     const val BUBBLE_SNAP_DP = 10
     const val BUBBLE_PAD_V_DP = 12
     const val BUBBLE_PAD_H_DP = 16
+    const val BUBBLE_MAX_HEIGHT_DP = 441
     const val ANIM_SHEET_MS = 150L
     const val ANIM_DIALOG_ENTER_MS = 250L
     const val ANIM_DIALOG_EXIT_MS = 150L
+    const val ANIM_BUBBLE_MS = 600L
     /** Exact ColorOS 17 Phone/Telecom cubic bezier easing curve (style.md §9.1). */
     val EASE_PATH: android.view.animation.PathInterpolator by lazy {
         android.view.animation.PathInterpolator(0.3f, 0f, 0.1f, 1f)
@@ -192,6 +202,13 @@ internal object GlassMaterials {
         GlassMaterial(px480(400f / 6f), listOf(GlassLayer(0xA4515151.toInt(), BlendMode.SRC_OVER), GlassLayer(0xB30F0F0F.toInt(), BlendMode.OVERLAY)), sampleOutside = true)
     } else {
         GlassMaterial(px480(400f / 6f), listOf(GlassLayer(0xDCC8C8C8.toInt(), BlendMode.SRC_OVER), GlassLayer(0x376E6E6E.toInt(), BlendMode.COLOR_DODGE)), sampleOutside = true)
+    }
+
+    /** Messages popup-list default tints; the solid background-top layer is added by couiPopupMenu. */
+    fun popup(dark: Boolean) = if (dark) {
+        GlassMaterial(px480(20f), listOf(GlassLayer(0x99262626.toInt(), BlendMode.SRC_OVER)))
+    } else {
+        GlassMaterial(px480(20f), listOf(GlassLayer(0xBFEEEEEE.toInt(), BlendMode.SRC_OVER), GlassLayer(0x99CDCDCD.toInt(), BlendMode.SRC_OVER)))
     }
 }
 
@@ -941,13 +958,13 @@ fun Context.couiIncallAction(
 fun android.app.Activity.couiPopupMenu(anchor: View, items: List<Pair<String, () -> Unit>>) {
     if (items.isEmpty()) return
     val dark = isNightMode()
-    val radiusDp = 22
+    val radiusDp = 12
     val radiusPx = dp(radiusDp).toFloat()
     val widthPx = dp(216)
     val rowH = dp(48)
     val padV = dp(8)
     val totalH = items.size * rowH + padV * 2
-    val material = GlassMaterials.bottomSheet(dark)
+    val material = GlassMaterials.popup(dark)
 
     val card = FrameLayout(this).apply {
         elevation = dp(18).toFloat()
@@ -960,7 +977,8 @@ fun android.app.Activity.couiPopupMenu(anchor: View, items: List<Pair<String, ()
     }
     val blurView = ImageView(this).apply {
         scaleType = ImageView.ScaleType.FIT_XY
-        setBackgroundColor(if (dark) 0xE01A1A1A.toInt() else 0xEBFFFFFF.toInt())
+        // coui_popup_window_background: solid ?couiColorBackgroundTop (#ffffff/#333333).
+        setBackgroundColor(if (dark) 0xFF333333.toInt() else 0xFFFFFFFF.toInt())
         material.buildRenderEffect(resources.displayMetrics.density, snapshotScale = 0.35f)?.let { setRenderEffect(it) }
     }
     val listCol = LinearLayout(this).apply {
@@ -968,7 +986,7 @@ fun android.app.Activity.couiPopupMenu(anchor: View, items: List<Pair<String, ()
         setPadding(0, padV, 0, padV)
         background = CouiRimDrawable(
             cornerRadiiPx = uniformRadii(radiusPx),
-            fillColor = if (dark) 0x9E1C1C1E.toInt() else 0xCCF8F8FA.toInt(),
+            fillColor = if (dark) 0x99262626.toInt() else 0xBFEEEEEE.toInt(),
             topStrength = if (dark) 0.14f else 0.30f,
             bottomStrength = if (dark) 0.18f else 0.32f,
             rimReachPx = dp(14).toFloat(),

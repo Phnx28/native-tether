@@ -1,7 +1,7 @@
 package app.tether.client.report
 
 import android.app.Activity
-import android.app.AlertDialog
+import app.tether.client.ui.CouiAlertDialogBuilder
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
@@ -25,7 +25,7 @@ object ReportUi {
 
     fun send(a: Activity, build: () -> ProblemReport) {
         val main = Handler(Looper.getMainLooper())
-        val wait = AlertDialog.Builder(a).setMessage(R.string.report_preparing).setCancelable(false).show()
+        val wait = CouiAlertDialogBuilder(a).setMessage(R.string.report_preparing).setCancelable(false).show()
         Thread({
             val result = runCatching {
                 val r = build()
@@ -53,7 +53,7 @@ object ReportUi {
             setTextColor(a.getColor(R.color.muted)); textDirection = View.TEXT_DIRECTION_LTR; textAlignment = View.TEXT_ALIGNMENT_VIEW_START
             setPadding(0, pad / 2, 0, 0)
         })
-        AlertDialog.Builder(a).setTitle(R.string.report_title).setView(ScrollView(a).apply { addView(box) })
+        CouiAlertDialogBuilder(a).setTitle(R.string.report_title).setView(ScrollView(a).apply { addView(box) })
             .setPositiveButton(R.string.report_share) { _, _ ->
                 val uri = ReportProvider.uri(a, file)
                 val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_STREAM, uri)

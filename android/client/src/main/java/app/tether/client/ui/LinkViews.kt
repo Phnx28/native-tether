@@ -16,7 +16,6 @@ import app.tether.client.R
 internal class LinkViews(private val context: Context) {
     val background = context.getColor(R.color.background)
     private val surface = context.getColor(R.color.surface)
-    private val secondary = context.getColor(R.color.background)   // icon tiles: the page colour on a card
     private val divider = (context.getColor(R.color.muted) and 0x00FFFFFF) or (0x40 shl 24)   // muted at 25 %
     val accent = context.getColor(R.color.accent)
     private val muted = context.getColor(R.color.muted)
@@ -141,27 +140,14 @@ internal class LinkViews(private val context: Context) {
         }, LinearLayout.LayoutParams(0, -2, 1f))
     }
 
-    fun setting(res: Int, title: Int, subtitle: String, onClick: () -> Unit) = horizontal().apply {
-        minimumHeight = context.dp(64)
-        setPadding(context.dp(16), context.dp(7), context.dp(16), context.dp(7))
-        addView(tile(res, 44, 24, secondary))
-        addView(space(14, 0))
-        addView(column().apply {
-            addView(text(context.getString(title), 19f, bold = true))
-            addView(text(subtitle, 15f, muted))
-        }, LinearLayout.LayoutParams(0, -2, 1f))
-        addView(icon(R.drawable.ic_link_chevron, 20))
-        isFocusable = true
-        setOnClickListener { onClick() }
-    }
+    fun setting(res: Int, title: Int, subtitle: String, onClick: () -> Unit) =
+        context.couiPreferenceRow(res, context.getString(title), subtitle, showChevron = true, onClick = onClick)
 
     /** A Link sub-page's top: a back arrow (to the Link menu) and the page's [title]. */
     fun pageHeading(parent: LinearLayout, title: Int, onBack: () -> Unit) {
         parent.addView(horizontal().apply {
-            addView(tile(R.drawable.ic_arrow_back, 48, 24, Color.TRANSPARENT).apply {
-                contentDescription = context.getString(R.string.back)
-                isFocusable = true
-                setOnClickListener { onBack() }
+            addView(context.couiCircleIcon(R.drawable.ic_arrow_back_oppo, context.getString(R.string.back), sizeDp = 42, iconSizeDp = 20) { onBack() }.apply {
+                (layoutParams as LinearLayout.LayoutParams).marginStart = 0
             })
             addView(space(8, 0))
             addView(text(context.getString(title), 26f, bold = true), LinearLayout.LayoutParams(0, -2, 1f))

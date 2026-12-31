@@ -12,4 +12,16 @@
         <item name="android:textColorHint">@color/muted</item>
         <item name="android:windowLightStatusBar">@bool/light_bars</item>
     </style>
+    <style name="Theme.TetherClient.InCall" parent="Theme.TetherClient">
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+        <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>
+    </style>
+    <style name="CouiDialogAnimation">
+        <item name="android:windowEnterAnimation">@anim/coui_dialog_enter</item>
+        <item name="android:windowExitAnimation">@anim/coui_dialog_exit</item>
+    </style>
 </resources>

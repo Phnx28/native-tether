@@ -48,17 +48,7 @@ class CallActivity : Activity() {
             background = couiIncallBackground()
         }
         setContentView(root)
-        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
-            window.isStatusBarContrastEnforced = false
-            window.isNavigationBarContrastEnforced = false
-        }
-        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
-            window.insetsController?.setSystemBarsAppearance(
-                0,
-                android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS,
-            )
-        }
-        fitSystemBars(root)
+        couiInCallWindow()
         handle(intent)
         // A call is starting: ask for the microphone again if it is still refused (Android stops showing the question
         // after two refusals; the warning below then says where to allow it).
@@ -306,7 +296,7 @@ class CallActivity : Activity() {
         }
         if (choices.size > 2) {
             val idx = choices.indexOfFirst { it.first == s.route }.coerceAtLeast(0)
-            android.app.AlertDialog.Builder(this)
+            CouiAlertDialogBuilder(this)
                 .setSingleChoiceItems(choices.map { it.second }.toTypedArray(), idx) { d, w ->
                     app.telecom.setRoute(choices[w].first)
                     d.dismiss()

@@ -20,9 +20,12 @@ class VendorKeysTest {
     }
 
     @Test fun mediatekUsesItsSpeechCallKeys() {
-        assertEquals(listOf("Set_SpeechCall_DL_Mute=1", "Set_SpeechCall_UL_Mute=1"), CallAudio.localKeys(Silence.MEDIATEK, muted = true, mic = true))
-        assertEquals(listOf("Set_SpeechCall_DL_Mute=1", "Set_SpeechCall_UL_Mute=0"), CallAudio.localKeys(Silence.MEDIATEK, muted = true, mic = false))
-        assertEquals(listOf("Set_SpeechCall_DL_Mute=0", "Set_SpeechCall_UL_Mute=0"), CallAudio.localKeys(Silence.MEDIATEK, muted = false, mic = false))
+        assertEquals(listOf("Set_SpeechCall_DL_Mute=1", "Set_SpeechCall_UL_Mute=1", "Set_BGS_DL_Mute=1", "Set_BGS_UL_Mute=0"),
+            CallAudio.localKeys(Silence.MEDIATEK, muted = true, mic = true))
+        assertEquals(listOf("Set_SpeechCall_DL_Mute=1", "Set_SpeechCall_UL_Mute=0", "Set_BGS_DL_Mute=1", "Set_BGS_UL_Mute=0"),
+            CallAudio.localKeys(Silence.MEDIATEK, muted = true, mic = false))
+        assertEquals(listOf("Set_SpeechCall_DL_Mute=0", "Set_SpeechCall_UL_Mute=0", "Set_BGS_DL_Mute=0", "Set_BGS_UL_Mute=0"),
+            CallAudio.localKeys(Silence.MEDIATEK, muted = false, mic = false))
     }
 
     @Test fun qualcommAndOthersNeverGetAVendorKeyInACall() {
@@ -58,7 +61,8 @@ class VendorKeysTest {
 
     @Test fun aStartingHelperRestoresOnlyToZero() {
         // Written back only when the marker says a helper set them (VendorKeys.pending): then always to 0.
-        assertEquals(listOf("Set_SpeechCall_DL_Mute=0", "Set_SpeechCall_UL_Mute=0"), CallAudio.restoreKeys(Silence.MEDIATEK))
+        assertEquals(listOf("Set_SpeechCall_DL_Mute=0", "Set_SpeechCall_UL_Mute=0", "Set_BGS_DL_Mute=0", "Set_BGS_UL_Mute=0"),
+            CallAudio.restoreKeys(Silence.MEDIATEK))
         for (s in listOf(Silence.SAMSUNG, Silence.SAMSUNG_QUALCOMM, Silence.QUALCOMM, Silence.OTHER))
             assertEquals("$s: Samsung's keys (a 1.2.x helper may have set them)", listOf("l_voice_rx_control_mode=0", "l_voice_tx_control_mode=0"), CallAudio.restoreKeys(s))
         for (s in Silence.entries) assertTrue(CallAudio.restoreKeys(s).all { it.endsWith("=0") })

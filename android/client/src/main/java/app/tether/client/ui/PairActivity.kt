@@ -18,7 +18,6 @@ import android.os.HandlerThread
 import android.util.Size
 import android.view.Surface
 import android.view.TextureView
-import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import app.tether.client.R
@@ -56,7 +55,7 @@ class PairActivity : Activity() {
         root.addView(label(getString(R.string.pair_guide), R.color.muted, 13f))
         preview = TextureView(this)
         root.addView(FrameLayout(this).apply { addView(preview) }, LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = dp(12); bottomMargin = dp(12) })
-        val manual = EditText(this).apply { hint = getString(R.string.pair_manual_hint); setTextColor(col(R.color.text)); setHintTextColor(col(R.color.muted)); setSingleLine() }
+        val manual = couiTextField(getString(R.string.pair_manual_hint))
         root.addView(manual)
         root.addView(evenRow(button(getString(android.R.string.cancel), Look.TEXT) { finish() }, button(getString(R.string.pair)) { use(manual.text.toString()) }))
         setContentView(root)

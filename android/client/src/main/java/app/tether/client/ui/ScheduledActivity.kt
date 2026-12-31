@@ -23,12 +23,13 @@ class ScheduledActivity : Activity() {
         super.onCreate(savedInstanceState)
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(col(R.color.background)) }
         val header = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; isBaselineAligned = false; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(4), dp(10), dp(16), dp(4)) }
-        header.addView(iconButton(R.drawable.ic_arrow_back, getString(R.string.back)) { finish() })
+        header.addView(couiCircleIcon(R.drawable.ic_arrow_back_oppo, getString(R.string.back), sizeDp = 42, iconSizeDp = 20) { finish() }.apply {
+            (layoutParams as LinearLayout.LayoutParams).marginStart = 0
+        })
         header.addView(label(getString(R.string.scheduled_title), size = 19f, bold = true).apply { setPadding(dp(8), 0, dp(8), 0) }.weight())
         root.addView(header)
         list = ListView(this).apply { divider = null; selector = android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT) }
-        empty = label(getString(R.string.scheduled_empty), R.color.muted, 14f).apply {
-            gravity = Gravity.CENTER; textAlignment = View.TEXT_ALIGNMENT_CENTER; setPadding(dp(32), dp(48), dp(32), 0); visibility = View.GONE }
+        empty = couiEmptyState(R.drawable.ic_schedule, getString(R.string.scheduled_empty)).apply { visibility = View.GONE }
         root.addView(android.widget.FrameLayout(this).apply { addView(list); addView(empty) }, LinearLayout.LayoutParams(-1, 0, 1f))
         root.addView(label(getString(R.string.scheduled_hint), R.color.muted, 13f).apply { setPadding(dp(20), dp(8), dp(20), dp(12)) })
         setContentView(root)
@@ -51,11 +52,11 @@ class ScheduledActivity : Activity() {
         list.setSelectionFromTop(first, top)
     }
 
-    private fun heading(day: Long) = label(upper(scheduleDay(day)), R.color.accent, 12f, bold = true).apply {
+    private fun heading(day: Long) = couiSectionLabel(scheduleDay(day)).apply {
         setPadding(dp(20), dp(16), dp(20), dp(4)) }
 
     private fun menu(t: ScheduledText) {
-        android.app.AlertDialog.Builder(this).setItems(arrayOf(getString(R.string.scheduled_open_chat), getString(R.string.scheduled_more))) { _, w ->
+        CouiAlertDialogBuilder(this).setItems(arrayOf(getString(R.string.scheduled_open_chat), getString(R.string.scheduled_more))) { _, w ->
             if (w == 0) startActivity(Intent(this, ThreadActivity::class.java).putExtra(ThreadActivity.EXTRA_ADDRESS, t.to)
                 .putExtra(ThreadActivity.EXTRA_THREAD, app.state.threadFor(t.to) ?: Long.MIN_VALUE))
             else scheduledMenu(t) { render() }
@@ -78,6 +79,8 @@ class ScheduledActivity : Activity() {
         return LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; isBaselineAligned = false; gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(16), dp(12), dp(16), dp(12)); minimumHeight = dp(76)
+            background = couiListItemBackground()
+            isDuplicateParentStateEnabled = true
             addView(pic)
             addView(LinearLayout(context).apply {
                 orientation = LinearLayout.VERTICAL

@@ -1,7 +1,6 @@
 package app.tether.client.ui
 
 import android.app.Activity
-import android.app.AlertDialog
 import android.content.Context
 import android.view.View
 import app.tether.client.ClientApp
@@ -29,7 +28,7 @@ internal fun Activity.textSimCard(): View? {
         addView(row(
             label(getString(R.string.text_sim), size = 16f).weight(),
             button(word(current), Look.TONAL, iconId = R.drawable.ic_chat) {
-                AlertDialog.Builder(this@textSimCard).setTitle(R.string.text_sim)
+                CouiAlertDialogBuilder(this@textSimCard).setTitle(R.string.text_sim)
                     .setSingleChoiceItems(choices.map(::word).toTypedArray(), choices.indexOf(current)) { d, w -> app.textSim = choices[w]; d.dismiss() }
                     .setNegativeButton(android.R.string.cancel, null).show()
             }.apply { contentDescription = getString(R.string.text_sim) + ", " + word(current) },

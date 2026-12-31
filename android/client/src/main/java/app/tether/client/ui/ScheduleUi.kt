@@ -1,7 +1,6 @@
 package app.tether.client.ui
 
 import android.app.Activity
-import android.app.AlertDialog
 import android.view.View
 import android.widget.EditText
 import android.widget.LinearLayout
@@ -29,7 +28,7 @@ fun Activity.scheduleSheet(current: ScheduledText?, sub: Int?, chosen: (Long) ->
         addView(label(getString(if (current == null) R.string.schedule_title else R.string.schedule_change), size = 19f, bold = true))
         addView(label(if (sim != null) getString(R.string.schedule_note_sim, sim) else getString(R.string.schedule_note), R.color.muted, 13f))
     }
-    AlertDialog.Builder(this).setCustomTitle(head).setItems(names.toTypedArray()) { _, w ->
+    CouiAlertDialogBuilder(this).setCustomTitle(head).setItems(names.toTypedArray()) { _, w ->
         if (w < quick.size) chosen(quick[w].at)
         else pickDateTime(current?.at ?: (System.currentTimeMillis() + 3600_000L), chosen)
     }.setNegativeButton(android.R.string.cancel, null).show()
@@ -39,18 +38,18 @@ fun Activity.scheduleSheet(current: ScheduledText?, sub: Int?, chosen: (Long) ->
 fun Activity.scheduledMenu(t: ScheduledText, changed: () -> Unit) {
     val s = app.state
     val opts = arrayOf(getString(R.string.schedule_send_now), getString(R.string.schedule_change), getString(R.string.schedule_edit_text), getString(R.string.delete))
-    AlertDialog.Builder(this).setTitle(scheduleTime(t.at)).setItems(opts) { _, w ->
+    CouiAlertDialogBuilder(this).setTitle(scheduleTime(t.at)).setItems(opts) { _, w ->
         when (w) {
             0 -> { s.sendScheduledNow(t.id); changed() }
             1 -> scheduleSheet(t, t.sub) { at -> s.schedule(t.to, t.body, at, t.sub, t.id) }
             2 -> {
                 val f = EditText(this).apply { setText(t.body); setSelection(t.body.length); textDirection = View.TEXT_DIRECTION_FIRST_STRONG }
-                AlertDialog.Builder(this).setTitle(R.string.schedule_edit_text)
+                CouiAlertDialogBuilder(this).setTitle(R.string.schedule_edit_text)
                     .setView(android.widget.FrameLayout(this).apply { setPadding(dp(20), dp(8), dp(20), 0); addView(f) })
                     .setPositiveButton(R.string.save) { _, _ -> f.text.toString().takeIf { it.isNotBlank() }?.let { s.schedule(t.to, it, t.at, t.sub, t.id) } }
                     .setNegativeButton(android.R.string.cancel, null).show()
             }
-            3 -> AlertDialog.Builder(this).setMessage(R.string.schedule_delete_confirm)
+            3 -> CouiAlertDialogBuilder(this).setMessage(R.string.schedule_delete_confirm)
                 .setPositiveButton(R.string.delete) { _, _ -> s.unschedule(t.id) }
                 .setNegativeButton(android.R.string.cancel, null).show()
         }

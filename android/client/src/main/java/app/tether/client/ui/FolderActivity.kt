@@ -1,7 +1,6 @@
 package app.tether.client.ui
 
 import android.app.Activity
-import android.app.AlertDialog
 import android.content.res.ColorStateList
 import android.os.Bundle
 import android.view.Gravity
@@ -37,7 +36,9 @@ class FolderActivity : Activity() {
 
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(col(R.color.background)) }
         val header = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; isBaselineAligned = false; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(4), dp(10), dp(8), dp(4)) }
-        header.addView(iconButton(R.drawable.ic_arrow_back, getString(R.string.back)) { finish() })
+        header.addView(couiCircleIcon(R.drawable.ic_arrow_back_oppo, getString(R.string.back), sizeDp = 42, iconSizeDp = 20) { finish() }.apply {
+            (layoutParams as LinearLayout.LayoutParams).marginStart = 0
+        })
         header.addView(label(getString(if (f == null) R.string.folder_new else R.string.folder_edit), size = 19f, bold = true).apply {
             setSingleLine(); setPadding(dp(8), 0, dp(8), 0) }.weight())
         header.addView(button(getString(R.string.save), Look.TEXT) { save() }.apply { (layoutParams as LinearLayout.LayoutParams).topMargin = 0 })
@@ -45,18 +46,15 @@ class FolderActivity : Activity() {
 
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(4), dp(20), dp(24)) }
         box.addView(label(getString(R.string.folder_name), R.color.muted, 13f))
-        name = EditText(this).apply {
-            setText(f?.name.orEmpty()); hint = getString(R.string.folder_name_hint); setSingleLine(); textSize = 18f
-            setTextColor(col(R.color.text)); setHintTextColor(col(R.color.muted))
-        }
+        name = couiTextField(getString(R.string.folder_name_hint), f?.name)
         box.addView(name)
 
-        box.addView(section(R.string.folder_by_type))
+        box.addView(couiSectionLabel(getString(R.string.folder_by_type)))
         contacts = check(getString(R.string.folder_contacts), f?.contacts == true).also { box.addView(it) }
         others = check(getString(R.string.folder_others), f?.others == true).also { box.addView(it) }
         unread = check(getString(R.string.folder_unread), f?.unread == true).also { box.addView(it) }
 
-        box.addView(section(R.string.folder_include))
+        box.addView(couiSectionLabel(getString(R.string.folder_include)))
         val s = app.state
         val convs = s.conversations
         if (convs.isEmpty()) box.addView(label(getString(R.string.folder_no_chats), R.color.muted, 14f))
@@ -68,7 +66,7 @@ class FolderActivity : Activity() {
                 textDirection = View.TEXT_DIRECTION_FIRST_STRONG; textAlignment = View.TEXT_ALIGNMENT_VIEW_START })
         }
         if (f != null) box.addView(button(getString(R.string.folder_delete), Look.TEXT, R.color.bad) {
-            AlertDialog.Builder(this).setMessage(getString(R.string.folder_delete_confirm, f.name))
+            CouiAlertDialogBuilder(this).setMessage(getString(R.string.folder_delete_confirm, f.name))
                 .setPositiveButton(R.string.delete) { _, _ -> sort.remove(f.id); finish() }
                 .setNegativeButton(android.R.string.cancel, null).show()
         }.apply { (layoutParams as LinearLayout.LayoutParams).topMargin = dp(16) })
@@ -77,8 +75,6 @@ class FolderActivity : Activity() {
         setContentView(root)
         fitSystemBars(root)
     }
-
-    private fun section(text: Int) = label(upper(getString(text)), R.color.accent, 12f, bold = true).apply { setPadding(0, dp(20), 0, dp(4)) }
 
     private fun check(text: String, on: Boolean, changed: ((Boolean) -> Unit)? = null) = CheckBox(this).apply {
         this.text = text; textSize = 16f; isChecked = on; setTextColor(col(R.color.text))
