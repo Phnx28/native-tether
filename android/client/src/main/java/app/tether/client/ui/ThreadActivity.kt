@@ -31,8 +31,17 @@ class ThreadActivity : Activity() {
     private lateinit var list: ListView
     private lateinit var input: EditText
     private lateinit var title: android.widget.TextView
+    private lateinit var subtitle: android.widget.TextView
     private lateinit var simButton: android.widget.TextView
     private lateinit var sendButton: View
+    private lateinit var moreButton: View
+    private var headerBlurView: android.widget.ImageView? = null
+    private var composerBlurView: android.widget.ImageView? = null
+    private var headerBlurBmp: android.graphics.Bitmap? = null
+    private var composerBlurBmp: android.graphics.Bitmap? = null
+    private var lastThreadBlurAt = 0L
+    private var threadBlurScheduled = false
+    private lateinit var composerWrap: android.widget.FrameLayout
     private var sub: Int? = null
     private var lastCount = -1
     /** The next render scrolls to the end (a text was just sent). */
@@ -76,77 +85,162 @@ class ThreadActivity : Activity() {
         focus = intent.getLongExtra(EXTRA_FOCUS, Long.MIN_VALUE).takeIf { it != Long.MIN_VALUE }
         // A text sent into a new conversation gets its real thread id with the provider row: follow it.
         app.state.onThreadMoved = { from, to -> if (from == thread) thread = to }
-        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(col(R.color.background)) }
+        val root = android.widget.FrameLayout(this).apply { setBackgroundColor(col(R.color.background)) }
+        list = ListView(this).apply {
+            divider = null
+            transcriptMode = ListView.TRANSCRIPT_MODE_NORMAL
+            isStackFromBottom = true
+            clipToPadding = false
+            setPadding(0, dp(76), 0, dp(86))
+        }
+        // Full-bleed list so messages scroll and visibly blur behind both the floating header and composer pill.
+        pinned = dayChip("").apply {
+            visibility = View.GONE
+            setPadding(dp(12), dp(4), dp(12), dp(4))
+            background = couiGlassPillDrawable(14)
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }
+        root.addView(list, android.widget.FrameLayout.LayoutParams(-1, -1))
+        root.addView(pinned, android.widget.FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = dp(PIN_TOP) })
+
+        val dark = isNightMode()
+        val topBlurMat = GlassMaterials.topBar(dark, blur = true)
+        val topFade = GradientDrawable(
+            GradientDrawable.Orientation.TOP_BOTTOM,
+            if (dark) intArrayOf(0xF0171717.toInt(), 0xCC171717.toInt(), 0x00171717)
+            else intArrayOf(0xF0F5F6F7.toInt(), 0xCCF5F6F7.toInt(), 0x00F5F6F7),
+        )
+        val hBlur = android.widget.ImageView(this).apply {
+            scaleType = android.widget.ImageView.ScaleType.FIT_XY
+            setBackgroundColor(if (dark) 0x99171717.toInt() else 0xB3F5F6F7.toInt())
+            topBlurMat.buildRenderEffect(resources.displayMetrics.density, snapshotScale = 0.3f)?.let { setRenderEffect(it) }
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }
+        headerBlurView = hBlur
+        val headerStack = android.widget.FrameLayout(this).apply {
+            background = topFade
+        }
+        headerStack.addView(hBlur, android.widget.FrameLayout.LayoutParams(-1, -1))
         header = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; isBaselineAligned = false; gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(8), dp(10), dp(10), dp(8))
-            setBackgroundColor(col(R.color.background))
+            setPadding(dp(12), dp(12), dp(14), dp(12))
         }
-        header.addView(couiCircleIcon(R.drawable.ic_arrow_back_oppo, getString(R.string.back), bgId = R.color.pill_bg, sizeDp = 40, iconSizeDp = 20) { finish() }.apply {
-            (layoutParams as LinearLayout.LayoutParams).apply { marginStart = 0; marginEnd = dp(8) }
+        header.addView(couiCircleIcon(R.drawable.ic_arrow_back_oppo, getString(R.string.back), bgId = R.color.pill_bg, sizeDp = 42, iconSizeDp = 20) { finish() }.apply {
+            (layoutParams as LinearLayout.LayoutParams).apply { marginStart = 0; marginEnd = dp(12) }
         })
-        header.addView(avatar(app.displayName(address), app.state.photo(address), 36).apply {
-            (layoutParams as LinearLayout.LayoutParams).marginEnd = dp(10)
-        })
-        title = label(app.displayName(address), size = 18f, bold = true).apply { setSingleLine(); ellipsize = android.text.TextUtils.TruncateAt.END }
-        header.addView(title.weight())
-        header.addView(couiCircleIcon(R.drawable.ic_call, getString(R.string.call), R.color.accent, R.color.pill_bg, sizeDp = 40, iconSizeDp = 20) { callChoosingSim(address, rememberedFor = address) })
-        header.addView(couiCircleIcon(R.drawable.ic_more_vert, getString(R.string.more_options), R.color.text, R.color.pill_bg, sizeDp = 40, iconSizeDp = 20) { menu() })
-        root.addView(header)
-        root.addView(View(this).apply { setBackgroundColor(col(R.color.divider)) }, LinearLayout.LayoutParams(-1, 1))
+        val titleCol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        title = label(app.displayName(address), size = 18f, bold = true).apply {
+            setSingleLine(); ellipsize = android.text.TextUtils.TruncateAt.END; setPadding(0, 0, 0, 0)
+        }
+        subtitle = label(app.format(address), R.color.muted, 12f).apply {
+            setSingleLine(); ellipsize = android.text.TextUtils.TruncateAt.END; setPadding(0, dp(1), 0, 0)
+            typeface = couiNumberFont(); textDirection = View.TEXT_DIRECTION_LTR
+            visibility = if (app.state.name(address) != null) View.VISIBLE else View.GONE
+        }
+        titleCol.addView(title)
+        titleCol.addView(subtitle)
+        header.addView(titleCol, LinearLayout.LayoutParams(0, -2, 1f))
+        header.addView(couiCircleIcon(R.drawable.ic_call, getString(R.string.call), R.color.text, R.color.pill_bg, sizeDp = 42, iconSizeDp = 20) { callChoosingSim(address, rememberedFor = address) })
+        val moreBtn = couiCircleIcon(R.drawable.ic_more_vert, getString(R.string.more_options), R.color.text, R.color.pill_bg, sizeDp = 42, iconSizeDp = 20) {}
+        moreBtn.setOnClickListener { menu(moreBtn) }
+        moreButton = moreBtn
+        header.addView(moreBtn)
+        headerStack.addView(header, android.widget.FrameLayout.LayoutParams(-1, -2))
         selBar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; isBaselineAligned = false; gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(4), dp(8), dp(4), dp(4)); visibility = View.GONE
+            setPadding(dp(8), dp(12), dp(8), dp(10)); visibility = View.GONE
         }
-        root.addView(selBar)
-        list = ListView(this).apply { divider = null; transcriptMode = ListView.TRANSCRIPT_MODE_NORMAL; isStackFromBottom = true }
-        // The list in a frame, with the day pinned over its top while that day's own heading is scrolled away.
-        pinned = dayChip("").apply { visibility = View.GONE; elevation = dp(6).toFloat(); importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO }
-        root.addView(android.widget.FrameLayout(this).apply {
-            addView(list, android.widget.FrameLayout.LayoutParams(-1, -1))
-            addView(pinned, android.widget.FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = dp(PIN_TOP) })
-        }, LinearLayout.LayoutParams(-1, 0, 1f))
+        headerStack.addView(selBar, android.widget.FrameLayout.LayoutParams(-1, -2))
+        root.addView(headerStack, android.widget.FrameLayout.LayoutParams(-1, -2, Gravity.TOP))
+
         list.setOnScrollListener(object : android.widget.AbsListView.OnScrollListener {
-            override fun onScrollStateChanged(v: android.widget.AbsListView, state: Int) {}
-            override fun onScroll(v: android.widget.AbsListView, first: Int, visible: Int, total: Int) = updatePinned()
+            override fun onScrollStateChanged(v: android.widget.AbsListView, state: Int) { scheduleThreadBlur() }
+            override fun onScroll(v: android.widget.AbsListView, first: Int, visible: Int, total: Int) {
+                updatePinned()
+                scheduleThreadBlur()
+            }
         })
+
+        // Floating ColorOS 17 frosted-glass pill composer (img 5).
+        val compMat = GlassMaterials.bottomBar(dark)
+        val compRadius = dp(Coui.COMPOSE_RADIUS + 2).toFloat()
+        composerWrap = android.widget.FrameLayout(this).apply {
+            elevation = dp(10).toFloat()
+            clipToOutline = true
+            outlineProvider = object : android.view.ViewOutlineProvider() {
+                override fun getOutline(view: View, outline: android.graphics.Outline) {
+                    outline.setRoundRect(0, 0, view.width, view.height, compRadius)
+                }
+            }
+        }
+        val cBlur = android.widget.ImageView(this).apply {
+            scaleType = android.widget.ImageView.ScaleType.FIT_XY
+            setBackgroundColor(compMat.over(col(R.color.background)))
+            compMat.buildRenderEffect(resources.displayMetrics.density, snapshotScale = 0.4f)?.let { setRenderEffect(it) }
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }
+        composerBlurView = cBlur
+        composerWrap.addView(cBlur, android.widget.FrameLayout.LayoutParams(-1, -1))
         val bar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; isBaselineAligned = false; gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(10), dp(4), dp(6), dp(4))
+            setPadding(dp(8), dp(4), dp(8), dp(4))
             minimumHeight = dp(Coui.COMPOSE_HEIGHT)
-            background = couiSurface(R.color.compose_bg, Coui.COMPOSE_RADIUS, R.color.card_stroke)
-            elevation = dp(4).toFloat()
+            background = CouiRimDrawable(
+                cornerRadiiPx = floatArrayOf(compRadius, compRadius, compRadius, compRadius, compRadius, compRadius, compRadius, compRadius),
+                fillColor = if (dark) 0x55222224 else 0xB3FFFFFF.toInt(),
+                topStrength = if (dark) 0.14f else 0.30f,
+                bottomStrength = if (dark) 0.18f else 0.34f,
+                rimReachPx = dp(12).toFloat(),
+                layerStepPx = dp(1).toFloat(),
+                hairlineStrokePx = resources.displayMetrics.density * 0.65f,
+                hairlineColors = if (dark) intArrayOf(0x30FFFFFF, 0x0FFFFFFF, 0x0FFFFFFF, 0x26FFFFFF)
+                    else intArrayOf(0x66FFFFFF, 0x10000000, 0x10000000, 0x24000000),
+            )
         }
         // The SIM this text goes out on (dual-SIM phones only): tap to choose.
-        simButton = button("", Look.TONAL, colorId = R.color.accent_blue) { pickSim() }.apply {
-            textSize = 12f; minHeight = dp(34); minimumHeight = dp(34); setPadding(dp(10), dp(2), dp(10), dp(2))
-            layoutParams = LinearLayout.LayoutParams(-2, dp(34)).apply { marginEnd = dp(6) }
+        simButton = button("", Look.TONAL, colorId = R.color.text) { pickSim() }.apply {
+            textSize = 11f; minHeight = dp(32); minimumHeight = dp(32); setPadding(dp(10), dp(2), dp(10), dp(2))
+            layoutParams = LinearLayout.LayoutParams(-2, dp(32)).apply { marginEnd = dp(4) }
         }
         bar.addView(simButton)
         input = EditText(this).apply {
             hint = getString(R.string.text_message); setTextColor(col(R.color.text)); setHintTextColor(col(R.color.muted)); maxLines = 5
-            background = null; textSize = 16f; setPadding(dp(6), dp(8), dp(6), dp(8))
+            background = null; textSize = 16f; setPadding(dp(8), dp(8), dp(8), dp(8))
             setLineSpacing(dp(2).toFloat(), 1f)
             setText(initialBody?.takeIf { it.isNotBlank() } ?: app.state.draft(address))
             addTextChangedListener(object : android.text.TextWatcher {
                 override fun beforeTextChanged(t: CharSequence?, a: Int, b: Int, c: Int) {}
                 override fun onTextChanged(t: CharSequence?, a: Int, b: Int, c: Int) {}
-                override fun afterTextChanged(e: android.text.Editable?) { sendButton.isEnabled = !e.isNullOrBlank() }
+                override fun afterTextChanged(e: android.text.Editable?) {
+                    val has = !e.isNullOrBlank()
+                    sendButton.isEnabled = has
+                    sendButton.alpha = if (has) 1f else 0.4f
+                }
             })
         }
         bar.addView(input.weight())
-        sendButton = fab(R.drawable.ic_send_up, getString(R.string.send), colorId = R.color.accent_blue, sizeDp = 40) { send() }.apply {
-            (layoutParams as LinearLayout.LayoutParams).marginStart = dp(6)
+        sendButton = ButtonFrame(this).apply {
+            val fill = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(if (dark) 0x33FFFFFF else 0x1F000000) }
+            val mask = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(android.graphics.Color.WHITE) }
+            background = android.graphics.drawable.RippleDrawable(rippleColor(R.color.text), fill, mask)
+            addView(android.widget.ImageView(context).apply { setImageDrawable(icon(R.drawable.ic_send_up, R.color.text, 18)) },
+                android.widget.FrameLayout.LayoutParams(dp(18), dp(18), Gravity.CENTER))
+            contentDescription = getString(R.string.send)
+            isClickable = true; isFocusable = true
             isEnabled = input.text.isNotBlank()
-            // Hold Send: schedule the text (sent by the Android phone at that time).
+            alpha = if (isEnabled) 1f else 0.4f
+            setOnClickListener { send() }
             setOnLongClickListener { performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS); scheduleNew(); true }
         }
-        bar.addView(sendButton)
-        root.addView(bar, LinearLayout.LayoutParams(-1, -2).apply {
-            setMargins(dp(16), dp(6), dp(16), dp(10))
+        bar.addView(sendButton, LinearLayout.LayoutParams(dp(36), dp(36)).apply { marginStart = dp(6) })
+        composerWrap.addView(bar, android.widget.FrameLayout.LayoutParams(-1, -2))
+        root.addView(composerWrap, android.widget.FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM).apply {
+            setMargins(dp(16), 0, dp(16), dp(10))
         })
         setContentView(root)
         fitSystemBars(root)
+        headerStack.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> scheduleThreadBlur() }
+        composerWrap.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> scheduleThreadBlur() }
     }
 
     override fun onResume() {
@@ -180,6 +274,8 @@ class ThreadActivity : Activity() {
         val s = app.state
         s.openThread = thread
         title.text = app.displayName(address)
+        subtitle.visibility = if (app.state.name(address) != null) View.VISIBLE else View.GONE
+        subtitle.text = app.format(address)
         val sims = s.sims
         // A text from the other side on another SIM moves the conversation, so the reply goes out on it (TextSim);
         // a SIM picked with the button is the conversation's until then.
@@ -227,27 +323,38 @@ class ThreadActivity : Activity() {
         } else list.setSelectionFromTop(keepAt, keepTop)
         toEnd = false
         lastCount = msgs.size + waiting.size
-        list.post { updatePinned() }
+        list.post { updatePinned(); scheduleThreadBlur() }
     }
 
-    /** A day's name in a rounded chip (the headings and the pinned day). */
-    private fun dayChip(t: String) = label(t, R.color.text, 13f, bold = true).apply {
-        gravity = Gravity.CENTER; textAlignment = View.TEXT_ALIGNMENT_CENTER; maxLines = 1
-        setPadding(dp(14), dp(6), dp(14), dp(6))
-        background = GradientDrawable().apply {
-            cornerRadius = dp(16).toFloat(); setColor(col(R.color.surface))
-            setStroke(dp(1), android.content.res.ColorStateList.valueOf(col(R.color.muted)).withAlpha(0x40).defaultColor)
+    private fun scheduleThreadBlur() {
+        if (threadBlurScheduled) return
+        val now = android.os.SystemClock.uptimeMillis()
+        if (now - lastThreadBlurAt < 40L) return
+        threadBlurScheduled = true
+        list.post {
+            threadBlurScheduled = false
+            lastThreadBlurAt = android.os.SystemClock.uptimeMillis()
+            val bg = col(R.color.background)
+            headerBlurView?.let { hv ->
+                headerBlurBmp = captureGlassSlice(list, hv, hv, bg, scale = 0.3f, reuse = headerBlurBmp)
+            }
+            composerBlurView?.let { cv ->
+                composerBlurBmp = captureGlassSlice(list, cv, cv, bg, scale = 0.4f, reuse = composerBlurBmp)
+            }
         }
     }
 
-    /** A day's heading: its chip between two thin lines, a clear break between days. */
+    /** Plain centered timestamp heading matching ColorOS 17 Messages (img 5). */
+    private fun dayChip(t: String) = label(t, R.color.muted, 12f).apply {
+        gravity = Gravity.CENTER; textAlignment = View.TEXT_ALIGNMENT_CENTER; maxLines = 1
+        setPadding(dp(8), dp(4), dp(8), dp(4))
+    }
+
+    /** A day's heading: plain centered timestamp without boxed chip or lines (img 5). */
     private fun dayHeading(t: String): View = LinearLayout(this).apply {
-        orientation = LinearLayout.HORIZONTAL; isBaselineAligned = false; gravity = Gravity.CENTER_VERTICAL
-        setPadding(dp(16), dp(HEADING_TOP), dp(16), dp(8))
-        fun rule() = View(context).apply { setBackgroundColor(col(R.color.muted)); alpha = 0.35f }
-        addView(rule(), LinearLayout.LayoutParams(0, dp(1), 1f))
-        addView(dayChip(t), LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(10); marginEnd = dp(10) })
-        addView(rule(), LinearLayout.LayoutParams(0, dp(1), 1f))
+        orientation = LinearLayout.HORIZONTAL; isBaselineAligned = false; gravity = Gravity.CENTER
+        setPadding(dp(16), dp(HEADING_TOP), dp(16), dp(6))
+        addView(dayChip(t), LinearLayout.LayoutParams(-2, -2))
     }
 
     /**
@@ -323,7 +430,6 @@ class ThreadActivity : Activity() {
             background = GradientDrawable().apply {
                 cornerRadii = radii
                 setColor(col(if (mine) R.color.bubble_out else R.color.bubble_in))
-                if (!mine) setStroke(1, col(R.color.card_stroke))
             }
             // Links, e-mail addresses and phone numbers, except "numbers" that are dates, versions or amounts.
             text = android.text.SpannableString(m.body).also { sp ->
@@ -519,23 +625,26 @@ class ThreadActivity : Activity() {
         render()
     }
 
-    private fun menu() {
+    private fun menu(anchor: View = moreButton) {
         val s = app.state
         val muted = thread != Long.MIN_VALUE && s.isMuted(thread); val blocked = s.isBlocked(address)
-        val opts = listOf(getString(if (muted) R.string.unmute else R.string.mute), getString(if (blocked) R.string.unblock else R.string.block),
-            getString(R.string.delete_conversation))
-        AlertDialog.Builder(this).setItems(opts.toTypedArray()) { _, w ->
-            when (w) {
-                0 -> if (thread != Long.MIN_VALUE) s.setMuted(thread, !muted)
-                1 -> s.setBlocked(address, !blocked)
-                2 -> AlertDialog.Builder(this).setMessage(R.string.delete_conversation_confirm)
+        val items: List<Pair<String, () -> Unit>> = listOf(
+            getString(if (muted) R.string.unmute else R.string.mute) to {
+                if (thread != Long.MIN_VALUE) s.setMuted(thread, !muted)
+            },
+            getString(if (blocked) R.string.unblock else R.string.block) to {
+                s.setBlocked(address, !blocked)
+            },
+            getString(R.string.delete_conversation) to {
+                AlertDialog.Builder(this).setMessage(R.string.delete_conversation_confirm)
                     .setPositiveButton(R.string.delete) { _, _ -> if (thread != Long.MIN_VALUE) s.deleteConversation(thread); finish() }
                     .setNegativeButton(android.R.string.cancel, null).show()
-            }
-        }.show()
+            },
+        )
+        couiPopupMenu(anchor, items)
     }
 
-    companion object { private const val PIN_TOP = 0; private const val HEADING_TOP = 18; const val EXTRA_ADDRESS = "address"; const val EXTRA_THREAD = "thread"; const val EXTRA_FOCUS = "focus" }
+    companion object { private const val PIN_TOP = 64; private const val HEADING_TOP = 18; const val EXTRA_ADDRESS = "address"; const val EXTRA_THREAD = "thread"; const val EXTRA_FOCUS = "focus" }
 }
 
 /** Colours of a text bubble: ours on the accent colour, theirs on a card (the iPhone's MessagesViews does the same). */

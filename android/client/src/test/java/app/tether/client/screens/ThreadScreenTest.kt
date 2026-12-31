@@ -126,9 +126,10 @@ class ThreadScreenTest {
 
     @Test fun theMenuMutesBlocksOrDeletes() {
         tap(byDesc(a, s(R.string.more_options)))
-        val d = alert()!!
-        assertEquals(listOf(s(R.string.mute), s(R.string.block), s(R.string.delete_conversation)), items(d))
-        d.listView.performItemClick(d.listView.adapter.getView(2, null, d.listView), 2, 2); Screens.idle()
+        val pw = org.robolectric.Shadows.shadowOf(app).latestPopupWindow
+        val items = Screens.all(pw.contentView).filterIsInstance<TextView>()
+        assertEquals(listOf(s(R.string.mute), s(R.string.block), s(R.string.delete_conversation)), items.map { it.text.toString() })
+        items[2].performClick(); Screens.idle()
         assertTrue("deleting asks first", dialogTexts(alert()!!).contains(s(R.string.delete_conversation_confirm)))
     }
 

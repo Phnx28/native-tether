@@ -933,3 +933,136 @@ fun Context.couiIncallAction(
         }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(7) })
     }
 }
+
+/**
+ * Floating ColorOS 17 frosted-glass overflow menu (PopupWindow + RenderEffect snapshot blur + CouiRimDrawable)
+ * matching the Oppo Find X9 Pro Calls and Messages thread menus.
+ */
+fun android.app.Activity.couiPopupMenu(anchor: View, items: List<Pair<String, () -> Unit>>) {
+    if (items.isEmpty()) return
+    val dark = isNightMode()
+    val radiusDp = 22
+    val radiusPx = dp(radiusDp).toFloat()
+    val widthPx = dp(216)
+    val rowH = dp(48)
+    val padV = dp(8)
+    val totalH = items.size * rowH + padV * 2
+    val material = GlassMaterials.bottomSheet(dark)
+
+    val card = FrameLayout(this).apply {
+        elevation = dp(18).toFloat()
+        clipToOutline = true
+        outlineProvider = object : android.view.ViewOutlineProvider() {
+            override fun getOutline(view: View, outline: android.graphics.Outline) {
+                outline.setRoundRect(0, 0, view.width, view.height, radiusPx)
+            }
+        }
+    }
+    val blurView = ImageView(this).apply {
+        scaleType = ImageView.ScaleType.FIT_XY
+        setBackgroundColor(if (dark) 0xE01A1A1A.toInt() else 0xEBFFFFFF.toInt())
+        material.buildRenderEffect(resources.displayMetrics.density, snapshotScale = 0.35f)?.let { setRenderEffect(it) }
+    }
+    val listCol = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(0, padV, 0, padV)
+        background = CouiRimDrawable(
+            cornerRadiiPx = uniformRadii(radiusPx),
+            fillColor = if (dark) 0x9E1C1C1E.toInt() else 0xCCF8F8FA.toInt(),
+            topStrength = if (dark) 0.14f else 0.30f,
+            bottomStrength = if (dark) 0.18f else 0.32f,
+            rimReachPx = dp(14).toFloat(),
+            layerStepPx = dp(1).toFloat(),
+            hairlineStrokePx = resources.displayMetrics.density * 0.7f,
+            hairlineColors = if (dark) intArrayOf(0x32FFFFFF, 0x10FFFFFF, 0x10FFFFFF, 0x26FFFFFF)
+                else intArrayOf(0x70FFFFFF, 0x18000000, 0x18000000, 0x28000000),
+        )
+    }
+    val popup = android.widget.PopupWindow(card, widthPx, totalH, true).apply {
+        isOutsideTouchable = true
+        isFocusable = true
+        setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT))
+        elevation = dp(18).toFloat()
+    }
+    for ((title, action) in items) {
+        listCol.addView(TextView(this).apply {
+            text = title
+            textSize = 16f
+            setTextColor(col(R.color.text))
+            gravity = Gravity.CENTER_VERTICAL or Gravity.START
+            textAlignment = View.TEXT_ALIGNMENT_VIEW_START
+            setPadding(dp(20), 0, dp(20), 0)
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+            background = RippleDrawable(
+                rippleColor(R.color.text),
+                null,
+                android.graphics.drawable.ColorDrawable(Color.WHITE),
+            )
+            isClickable = true
+            isFocusable = true
+            setOnClickListener {
+                popup.dismiss()
+                action()
+            }
+        }, LinearLayout.LayoutParams(-1, rowH))
+    }
+    card.addView(blurView, FrameLayout.LayoutParams(-1, -1))
+    card.addView(listCol, FrameLayout.LayoutParams(-1, -1))
+    OplusGlass.applyEdge(card, edgeType = 1, edgeWidthDp = 1.4f, edgeAlpha = 0.14f)
+
+    // Snapshot the live screen content directly behind the popup rectangle before displaying.
+    val decor = window?.decorView
+    if (decor != null && decor.width > 0 && decor.height > 0) {
+        val loc = IntArray(2)
+        anchor.getLocationInWindow(loc)
+        val popLeft = (loc[0] + anchor.width - widthPx).coerceIn(dp(8), (decor.width - widthPx - dp(8)).coerceAtLeast(dp(8)))
+        val popTop = (loc[1] + anchor.height + dp(6)).coerceIn(dp(8), (decor.height - totalH - dp(8)).coerceAtLeast(dp(8)))
+        val scale = 0.35f
+        val bw = (widthPx * scale).toInt().coerceAtLeast(1)
+        val bh = (totalH * scale).toInt().coerceAtLeast(1)
+        runCatching {
+            val bmp = android.graphics.Bitmap.createBitmap(bw, bh, android.graphics.Bitmap.Config.ARGB_8888)
+            val c = Canvas(bmp)
+            c.drawColor(col(R.color.background))
+            c.scale(scale, scale)
+            c.translate(-popLeft.toFloat(), -popTop.toFloat())
+            decor.draw(c)
+            blurView.setImageBitmap(bmp)
+        }
+        popup.showAtLocation(decor, Gravity.TOP or Gravity.START, popLeft, popTop)
+    } else {
+        popup.showAsDropDown(anchor, anchor.width - widthPx, dp(6))
+    }
+}
+
+/** Captures a blurred ColorOS 17 snapshot from [source] directly behind [target] into [dest]. */
+internal fun captureGlassSlice(
+    source: View,
+    target: View,
+    dest: ImageView,
+    bgColor: Int,
+    scale: Float = 0.35f,
+    reuse: android.graphics.Bitmap? = null,
+): android.graphics.Bitmap? {
+    val tw = target.width
+    val th = target.height
+    if (tw <= 0 || th <= 0 || source.width <= 0 || source.height <= 0) return reuse
+    val bw = (tw * scale).toInt().coerceAtLeast(1)
+    val bh = (th * scale).toInt().coerceAtLeast(1)
+    val bmp = reuse?.takeIf { it.width == bw && it.height == bh }
+        ?: android.graphics.Bitmap.createBitmap(bw, bh, android.graphics.Bitmap.Config.ARGB_8888)
+    val srcLoc = IntArray(2)
+    val dstLoc = IntArray(2)
+    source.getLocationInWindow(srcLoc)
+    target.getLocationInWindow(dstLoc)
+    val dx = (dstLoc[0] - srcLoc[0]).toFloat()
+    val dy = (dstLoc[1] - srcLoc[1]).toFloat()
+    val c = Canvas(bmp)
+    c.drawColor(bgColor)
+    c.scale(scale, scale)
+    c.translate(-dx, -dy)
+    source.draw(c)
+    dest.setImageBitmap(bmp)
+    return bmp
+}

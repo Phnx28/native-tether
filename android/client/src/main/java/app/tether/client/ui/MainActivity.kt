@@ -291,72 +291,42 @@ class MainActivity : Activity() {
     }
 
     private fun showCallsOverflow(anchor: View) {
-        PopupMenu(this, anchor).apply {
-            menu.add(0, 1, 0, getString(R.string.clear_all))
-            menu.add(0, 2, 1, getString(R.string.recent_all))
-            menu.add(0, 3, 2, getString(R.string.call_missed))
-            menu.add(0, 4, 3, getString(R.string.call_in))
-            menu.add(0, 5, 4, getString(R.string.call_out))
-            menu.add(0, 6, 5, getString(R.string.call_blocked))
-            setOnMenuItemClickListener { item ->
-                when (item.itemId) {
-                    1 -> AlertDialog.Builder(this@MainActivity).setMessage(R.string.clear_recents_confirm)
-                        .setPositiveButton(R.string.clear_all) { _, _ -> app.state.clearRecents() }
-                        .setNegativeButton(android.R.string.cancel, null).show()
-                    2 -> { callFilter = 0; listTab = -1; render() }
-                    3 -> { callFilter = 3; listTab = -1; render() }
-                    4 -> { callFilter = 1; listTab = -1; render() }
-                    5 -> { callFilter = 2; listTab = -1; render() }
-                    6 -> { callFilter = 6; listTab = -1; render() }
-                }
-                true
-            }
-            show()
-        }
+        couiPopupMenu(anchor, listOf(
+            getString(R.string.clear_all) to {
+                AlertDialog.Builder(this@MainActivity).setMessage(R.string.clear_recents_confirm)
+                    .setPositiveButton(R.string.clear_all) { _, _ -> app.state.clearRecents() }
+                    .setNegativeButton(android.R.string.cancel, null).show()
+            },
+            getString(R.string.recent_all) to { callFilter = 0; listTab = -1; render() },
+            getString(R.string.call_missed) to { callFilter = 3; listTab = -1; render() },
+            getString(R.string.call_in) to { callFilter = 1; listTab = -1; render() },
+            getString(R.string.call_out) to { callFilter = 2; listTab = -1; render() },
+            getString(R.string.call_blocked) to { callFilter = 6; listTab = -1; render() },
+        ))
     }
 
     private fun showContactsOverflow(anchor: View) {
-        PopupMenu(this, anchor).apply {
-            menu.add(0, 1, 0, getString(R.string.new_contact))
-            menu.add(0, 2, 1, getString(R.string.tab_link))
-            setOnMenuItemClickListener { item ->
-                when (item.itemId) {
-                    1 -> editContact(null)
-                    2 -> select(TAB_LINK)
-                }
-                true
-            }
-            show()
-        }
+        couiPopupMenu(anchor, listOf(
+            getString(R.string.new_contact) to { editContact(null) },
+            getString(R.string.tab_link) to { select(TAB_LINK) },
+        ))
     }
 
     private fun showMessagesOverflow(anchor: View) {
-        PopupMenu(this, anchor).apply {
-            if (app.state.unreadTotal > 0) menu.add(0, 1, 0, getString(R.string.read_all))
-            menu.add(0, 2, 1, getString(R.string.starred_messages))
-            if (app.state.scheduled.isNotEmpty()) menu.add(0, 3, 2, getString(R.string.scheduled_title))
-            menu.add(0, 4, 3, if (msgFiltersOpen) "Hide filters" else "Show filters")
-            menu.add(0, 5, 4, getString(R.string.folder_new))
-            menu.add(0, 6, 5, getString(R.string.chips_arrange))
-            setOnMenuItemClickListener { item ->
-                when (item.itemId) {
-                    1 -> {
-                        val n = app.state.unreadTotal
-                        if (n > 0) AlertDialog.Builder(this@MainActivity).setTitle(R.string.read_all_title)
-                            .setMessage(resources.getQuantityString(R.plurals.read_all_message, n, n))
-                            .setPositiveButton(R.string.read_all) { _, _ -> app.state.markAllRead() }
-                            .setNegativeButton(android.R.string.cancel, null).show()
-                    }
-                    2 -> startActivity(Intent(this@MainActivity, StarredActivity::class.java))
-                    3 -> startActivity(Intent(this@MainActivity, ScheduledActivity::class.java))
-                    4 -> { msgFiltersOpen = !msgFiltersOpen; listTab = -1; render() }
-                    5 -> startActivity(Intent(this@MainActivity, FolderActivity::class.java))
-                    6 -> startActivity(Intent(this@MainActivity, ChipsActivity::class.java))
-                }
-                true
-            }
-            show()
+        val items = ArrayList<Pair<String, () -> Unit>>()
+        if (app.state.unreadTotal > 0) items += getString(R.string.read_all) to {
+            val n = app.state.unreadTotal
+            if (n > 0) AlertDialog.Builder(this@MainActivity).setTitle(R.string.read_all_title)
+                .setMessage(resources.getQuantityString(R.plurals.read_all_message, n, n))
+                .setPositiveButton(R.string.read_all) { _, _ -> app.state.markAllRead() }
+                .setNegativeButton(android.R.string.cancel, null).show()
         }
+        items += getString(R.string.starred_messages) to { startActivity(Intent(this@MainActivity, StarredActivity::class.java)) }
+        if (app.state.scheduled.isNotEmpty()) items += getString(R.string.scheduled_title) to { startActivity(Intent(this@MainActivity, ScheduledActivity::class.java)) }
+        items += (if (msgFiltersOpen) "Hide filters" else "Show filters") to { msgFiltersOpen = !msgFiltersOpen; listTab = -1; render() }
+        items += getString(R.string.folder_new) to { startActivity(Intent(this@MainActivity, FolderActivity::class.java)) }
+        items += getString(R.string.chips_arrange) to { startActivity(Intent(this@MainActivity, ChipsActivity::class.java)) }
+        couiPopupMenu(anchor, items)
     }
 
     private fun render() {
@@ -450,19 +420,35 @@ class MainActivity : Activity() {
                     orientation = LinearLayout.HORIZONTAL; isBaselineAligned = false; gravity = Gravity.CENTER_VERTICAL
                     setPadding(dp(16), dp(2), dp(16), dp(8))
                 }
-                if (hint != null) top.addView(EditText(this).apply {
-                    background = couiSurface(R.color.pill_bg, 23, R.color.card_stroke)
-                    setPadding(dp(16), 0, dp(14), 0)
-                    minHeight = dp(Coui.SEARCH_HEIGHT); textSize = 15f
-                    setCompoundDrawablesRelative(icon(R.drawable.ic_search_oppo, R.color.muted, 18), null, null, null)
-                    compoundDrawablePadding = dp(10)
-                    this.hint = hint; setText(query); setSingleLine(); setTextColor(col(R.color.text)); setHintTextColor(col(R.color.muted))
-                    addTextChangedListener(object : TextWatcher {
-                        override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
-                        override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
-                        override fun afterTextChanged(e: Editable?) { query = e?.toString() ?: ""; render() }
-                    })
-                }.weight())
+                if (hint != null) {
+                    top.addView(EditText(this).apply {
+                        background = couiGlassPillDrawable(23)
+                        setPadding(dp(16), 0, dp(14), 0)
+                        gravity = Gravity.CENTER_VERTICAL
+                        minHeight = dp(Coui.SEARCH_HEIGHT); minimumHeight = dp(Coui.SEARCH_HEIGHT); textSize = 15f
+                        setCompoundDrawablesRelative(icon(R.drawable.ic_search_oppo, R.color.muted, 18), null, null, null)
+                        compoundDrawablePadding = dp(10)
+                        this.hint = hint; setText(query); setSingleLine(); setTextColor(col(R.color.text)); setHintTextColor(col(R.color.muted))
+                        addTextChangedListener(object : TextWatcher {
+                            override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+                            override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+                            override fun afterTextChanged(e: Editable?) { query = e?.toString() ?: ""; render() }
+                        })
+                    }, LinearLayout.LayoutParams(0, dp(Coui.SEARCH_HEIGHT), 1f))
+                    // Separate glass Cancel pill matching ColorOS 17 search screen (img 1).
+                    top.addView(ButtonView(this).apply {
+                        text = getString(android.R.string.cancel)
+                        textSize = 15f
+                        setTextColor(col(R.color.text))
+                        gravity = Gravity.CENTER
+                        textAlignment = View.TEXT_ALIGNMENT_CENTER
+                        setPadding(dp(18), 0, dp(18), 0)
+                        minHeight = dp(Coui.SEARCH_HEIGHT); minimumHeight = dp(Coui.SEARCH_HEIGHT)
+                        background = couiGlassPillDrawable(23)
+                        isClickable = true; isFocusable = true
+                        setOnClickListener { searchOpen = false; query = ""; listTab = -1; render() }
+                    }, LinearLayout.LayoutParams(-2, dp(Coui.SEARCH_HEIGHT)).apply { marginStart = dp(10) })
+                }
                 extra?.let { top.addView(it) }
                 box.addView(top)
             }
@@ -783,8 +769,7 @@ class MainActivity : Activity() {
                     gravity = Gravity.CENTER
                 ).apply { descendantFocusability = android.view.ViewGroup.FOCUS_BLOCK_DESCENDANTS; setPadding(0, 0, 0, dp(8)) })
             }
-            if (!last) addView(View(context).apply { setBackgroundColor(col(R.color.divider)) },
-                LinearLayout.LayoutParams(-1, 1).apply { marginStart = dp(18 + 44 + 14); marginEnd = dp(18) })
+            // Flat dividerless ColorOS 17 Calls list (img 2).
             isSelected = isPicked
             contentDescription = listOfNotNull(if (isPicked) getString(R.string.recents_selected, item.calls.size) else null, who, kind, item.calls.size.takeIf { it > 1 }?.toString(), sim, time).joinToString(", ")
         }
@@ -930,17 +915,130 @@ class MainActivity : Activity() {
         }
     }
 
+    /** Full-screen ColorOS 17 Contact Detail page (img 3): glass header, avatar, 3 glass pills, grouped card. */
     private fun contactMenu(c: Contact) {
         val s = app.state
-        val opts = ArrayList<Pair<String, () -> Unit>>()
-        for (p in c.phones) {
-            opts += getString(R.string.call_number, app.format(p.n)) to { callChoosingSim(p.n, rememberedFor = p.n) }
-            opts += getString(R.string.message_number, app.format(p.n)) to { openThread(p.n) }
+        val firstNum = c.phones.firstOrNull()?.n
+        val dlg = android.app.Dialog(this, android.R.style.Theme_DeviceDefault_NoActionBar_Fullscreen)
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(col(R.color.background))
         }
-        opts += getString(if (c.starred) R.string.unfavourite else R.string.favourite) to { s.setStarred(c.id, !c.starred) }
-        opts += getString(R.string.edit) to { editContact(c) }
-        c.phones.firstOrNull()?.let { p -> val b = s.isBlocked(p.n); opts += getString(if (b) R.string.unblock else R.string.block) to { s.setBlocked(p.n, !b) } }
-        AlertDialog.Builder(this).setTitle(c.name).setItems(opts.map { it.first }.toTypedArray()) { _, w -> opts[w].second() }.show()
+        val topBar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; isBaselineAligned = false; gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(14), dp(14), dp(14), dp(8))
+        }
+        topBar.addView(couiCircleIcon(R.drawable.ic_arrow_back_oppo, getString(R.string.back), sizeDp = 42, iconSizeDp = 20) { dlg.dismiss() }.apply {
+            (layoutParams as LinearLayout.LayoutParams).marginStart = 0
+        })
+        topBar.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
+        val favBtn = couiCircleIcon(
+            if (c.starred) R.drawable.ic_star else R.drawable.ic_star_border,
+            getString(if (c.starred) R.string.unfavourite else R.string.favourite),
+            tintId = if (c.starred) R.color.warn else R.color.text,
+            sizeDp = 42, iconSizeDp = 20,
+        ) {
+            s.setStarred(c.id, !c.starred)
+            dlg.dismiss()
+        }
+        topBar.addView(favBtn)
+        topBar.addView(couiCircleIcon(R.drawable.ic_edit, getString(R.string.edit), sizeDp = 42, iconSizeDp = 20) {
+            dlg.dismiss(); editContact(c)
+        })
+        val moreBtn = couiCircleIcon(R.drawable.ic_more_vert, getString(R.string.more_options), sizeDp = 42, iconSizeDp = 20) {}
+        moreBtn.setOnClickListener {
+            val opts = ArrayList<Pair<String, () -> Unit>>()
+            opts += getString(if (c.starred) R.string.unfavourite else R.string.favourite) to { s.setStarred(c.id, !c.starred); dlg.dismiss() }
+            opts += getString(R.string.edit) to { dlg.dismiss(); editContact(c) }
+            firstNum?.let { n ->
+                val b = s.isBlocked(n)
+                opts += getString(if (b) R.string.unblock else R.string.block) to { s.setBlocked(n, !b); dlg.dismiss() }
+            }
+            couiPopupMenu(moreBtn, opts)
+        }
+        topBar.addView(moreBtn)
+        root.addView(topBar)
+
+        val scroll = ScrollView(this)
+        val body = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(dp(18), dp(20), dp(18), dp(36))
+        }
+        body.addView(avatar(c.name, c.photo, 96).apply {
+            (layoutParams as LinearLayout.LayoutParams).apply { marginEnd = 0; bottomMargin = dp(18) }
+        })
+        body.addView(label(c.name, R.color.text, 26f, bold = true).apply {
+            gravity = Gravity.CENTER; textAlignment = View.TEXT_ALIGNMENT_CENTER; setPadding(0, 0, 0, dp(22))
+        })
+
+        // 3 glass action pills matching img 3 (Call | Message | Block/Video).
+        val pills = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; isBaselineAligned = false; gravity = Gravity.CENTER
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(24) }
+        }
+        fun actionPill(iconId: Int, text: String, enabled: Boolean = true, onClick: () -> Unit): View =
+            LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
+                minimumHeight = dp(64); setPadding(dp(8), dp(10), dp(8), dp(10))
+                background = android.graphics.drawable.RippleDrawable(
+                    rippleColor(R.color.text),
+                    couiGlassPillDrawable(32),
+                    GradientDrawable().apply { cornerRadius = dp(32).toFloat(); setColor(android.graphics.Color.WHITE) },
+                )
+                alpha = if (enabled) 1f else 0.45f
+                isClickable = enabled; isFocusable = enabled
+                addView(android.widget.ImageView(context).apply { setImageDrawable(icon(iconId, R.color.text, 22)) },
+                    LinearLayout.LayoutParams(dp(22), dp(22)))
+                addView(label(text, R.color.text, 12f).apply {
+                    gravity = Gravity.CENTER; textAlignment = View.TEXT_ALIGNMENT_CENTER; maxLines = 1
+                    setPadding(0, dp(4), 0, 0)
+                })
+                if (enabled) setOnClickListener { onClick() }
+            }
+        pills.addView(actionPill(R.drawable.ic_call, getString(R.string.call), firstNum != null) {
+            firstNum?.let { n -> dlg.dismiss(); callChoosingSim(n, rememberedFor = n) }
+        }, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(10) })
+        pills.addView(actionPill(R.drawable.ic_chat, getString(R.string.message), firstNum != null) {
+            firstNum?.let { n -> dlg.dismiss(); openThread(n) }
+        }, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(10) })
+        val blockLabel = firstNum?.let { getString(if (s.isBlocked(it)) R.string.unblock else R.string.block) } ?: getString(R.string.block)
+        pills.addView(actionPill(R.drawable.ic_block, blockLabel, firstNum != null) {
+            firstNum?.let { n -> s.setBlocked(n, !s.isBlocked(n)); dlg.dismiss() }
+        }, LinearLayout.LayoutParams(0, -2, 1f))
+        body.addView(pills)
+
+        // Grouped phone numbers card (#2C2C2E / surface with 20dp corners, img 3).
+        if (c.phones.isNotEmpty()) {
+            val card = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                background = couiSurface(R.color.surface, 20)
+            }
+            c.phones.forEachIndexed { idx, p ->
+                val itemRow = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(dp(20), dp(14), dp(20), dp(14))
+                    background = android.graphics.drawable.RippleDrawable(
+                        rippleColor(R.color.text), null,
+                        GradientDrawable().apply { cornerRadius = dp(16).toFloat(); setColor(android.graphics.Color.WHITE) },
+                    )
+                    isClickable = true; isFocusable = true
+                    setOnClickListener { dlg.dismiss(); callChoosingSim(p.n, rememberedFor = p.n) }
+                    setOnLongClickListener { copy(p.n); true }
+                    addView(label(app.format(p.n), R.color.text, 16f).apply {
+                        typeface = couiNumberFont(); textDirection = View.TEXT_DIRECTION_LTR; setPadding(0, 0, 0, dp(2))
+                    })
+                    addView(label(p.type.replaceFirstChar { it.uppercase() }, R.color.muted, 13f).apply { setPadding(0, 0, 0, 0) })
+                }
+                card.addView(itemRow, LinearLayout.LayoutParams(-1, -2))
+                if (idx < c.phones.lastIndex) card.addView(View(this).apply { setBackgroundColor(col(R.color.divider)) },
+                    LinearLayout.LayoutParams(-1, 1).apply { marginStart = dp(20); marginEnd = dp(20) })
+            }
+            body.addView(card, LinearLayout.LayoutParams(-1, -2))
+        }
+        scroll.addView(body)
+        root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        dlg.setContentView(root)
+        dlg.show()
     }
 
     private fun editContact(c: Contact?, prefill: String? = null) {
@@ -1394,10 +1492,10 @@ class MainActivity : Activity() {
             if (pickedChats == null) {
                 val plus = ButtonFrame(this).apply {
                     tag = "msg.fab"
-                    val fill = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(col(R.color.msg_fab_bg)); setStroke(1, col(R.color.card_stroke)) }
-                    background = android.graphics.drawable.RippleDrawable(rippleColor(R.color.on_accent), fill, GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(android.graphics.Color.WHITE) })
+                    val fill = couiGlassPillDrawable(28, oval = true)
+                    background = android.graphics.drawable.RippleDrawable(rippleColor(R.color.text), fill, GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(android.graphics.Color.WHITE) })
                     elevation = dp(10).toFloat()
-                    addView(android.widget.ImageView(context).apply { setImageDrawable(icon(R.drawable.ic_add_oppo, R.color.on_accent, 26)) }, FrameLayout.LayoutParams(dp(26), dp(26), Gravity.CENTER))
+                    addView(android.widget.ImageView(context).apply { setImageDrawable(icon(R.drawable.ic_add_oppo, R.color.text, 26)) }, FrameLayout.LayoutParams(dp(26), dp(26), Gravity.CENTER))
                     contentDescription = getString(R.string.new_message)
                     isClickable = true; isFocusable = true
                     setOnClickListener {
@@ -1603,19 +1701,33 @@ class MainActivity : Activity() {
         val who = name ?: app.format(c.address)
         val unread = c.unread > 0
         val photo = s.photo(c.address)
-        val pic = if (picking) android.widget.ImageView(this).apply {
+        val basePic = if (picking) android.widget.ImageView(this).apply {
             // Picking: a ring, filled with a check mark when picked.
             background = GradientDrawable().apply { shape = GradientDrawable.OVAL
                 if (isPicked) setColor(col(R.color.accent)) else setStroke(dp(2), col(R.color.muted)) }
             if (isPicked) setImageDrawable(icon(R.drawable.ic_check, R.color.on_accent, 26))
             scaleType = android.widget.ImageView.ScaleType.CENTER
-            layoutParams = LinearLayout.LayoutParams(dp(48), dp(48)).apply { marginEnd = dp(14) }
         } else if (name == null && photo == null) android.widget.ImageView(this).apply {
             setImageDrawable(icon(R.drawable.ic_person, R.color.on_accent, 28)); scaleType = android.widget.ImageView.ScaleType.CENTER
             background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(col(R.color.avatar_unknown)) }
-            layoutParams = LinearLayout.LayoutParams(dp(48), dp(48)).apply { marginEnd = dp(14) }
-        } else avatar(who, photo, 48).apply { (layoutParams as LinearLayout.LayoutParams).marginEnd = dp(14) }
-        val preview = c.last.body.replace('\n', ' ').take(160)
+        } else avatar(who, photo, 48).apply { (layoutParams as LinearLayout.LayoutParams).marginEnd = 0 }
+        // Signature ColorOS 17 Messages avatar with red circular unread badge on its top-right corner (img 6).
+        val pic = FrameLayout(this).apply {
+            layoutParams = LinearLayout.LayoutParams(dp(52), dp(50)).apply { marginEnd = dp(12) }
+            addView(basePic, FrameLayout.LayoutParams(dp(48), dp(48), Gravity.BOTTOM or Gravity.START))
+            if (unread && !picking) addView(label(if (c.unread > 99) "99+" else c.unread.toString(), R.color.on_accent, 11f, bold = true).apply {
+                gravity = Gravity.CENTER; textAlignment = View.TEXT_ALIGNMENT_CENTER
+                setPadding(dp(4), 0, dp(4), 0)
+                minWidth = dp(20); minimumWidth = dp(20); minHeight = dp(20); minimumHeight = dp(20)
+                background = GradientDrawable().apply {
+                    cornerRadius = dp(10).toFloat()
+                    setColor(0xFFEB493D.toInt())
+                    setStroke(dp(2), col(R.color.background))
+                }
+            }, FrameLayout.LayoutParams(-2, dp(20), Gravity.TOP or Gravity.END))
+        }
+        val rawPreview = c.last.body.replace('\n', ' ').take(160)
+        val preview = if (unread && !picking) "[${c.unread} unread] $rawPreview" else rawPreview
         val line = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; isBaselineAligned = false; gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(18), dp(12), dp(18), dp(12)); minimumHeight = dp(Coui.CONV_ROW_HEIGHT)
@@ -1634,15 +1746,10 @@ class MainActivity : Activity() {
                     textDirection = View.TEXT_DIRECTION_FIRST_STRONG; textAlignment = View.TEXT_ALIGNMENT_VIEW_START })
             }, LinearLayout.LayoutParams(0, -2, 1f))
             addView(LinearLayout(context).apply {
-                orientation = LinearLayout.VERTICAL; gravity = Gravity.END
+                orientation = LinearLayout.VERTICAL; gravity = Gravity.END or Gravity.TOP
                 setPaddingRelative(dp(10), 0, 0, 0)
                 addView(label(listDate(c.last.date), R.color.muted, 13f).apply {
                     maxLines = 1; setPadding(0, 0, 0, 0); typeface = couiNumberFont() }, LinearLayout.LayoutParams(-2, -2))
-                if (unread) addView(label(if (c.unread > 99) "99+" else c.unread.toString(), R.color.on_accent, 11f, bold = true).apply {
-                    gravity = Gravity.CENTER; textAlignment = View.TEXT_ALIGNMENT_CENTER; setPadding(dp(5), 0, dp(5), 0)
-                    minWidth = dp(18); minimumWidth = dp(18); minHeight = dp(18); minimumHeight = dp(18)
-                    background = GradientDrawable().apply { cornerRadius = dp(9).toFloat(); setColor(col(R.color.accent_blue)) }
-                }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(6) })
             }, LinearLayout.LayoutParams(-2, -2))
         }
         return LinearLayout(this).apply {
@@ -1654,8 +1761,7 @@ class MainActivity : Activity() {
                     if (unread) app.state.markRead(c.thread) else app.state.markUnread(c.thread)
                 },
             )
-            if (!last) addView(View(context).apply { setBackgroundColor(col(R.color.divider)) },
-                LinearLayout.LayoutParams(-1, 1).apply { marginStart = dp(18 + 48 + 14); marginEnd = dp(18) })
+            // Flat dividerless ColorOS 17 Messages list (img 6).
             isSelected = isPicked
             contentDescription = listOfNotNull(if (isPicked) getString(R.string.recents_selected, 1) else null, who, if (unread) getString(R.string.unread_n, c.unread) else null,
                 preview, listDate(c.last.date)).joinToString(", ")

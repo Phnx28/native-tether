@@ -129,41 +129,49 @@ class MainScreenTest {
         assertEquals("+10000000003", i!!.getStringExtra(ThreadActivity.EXTRA_ADDRESS))
     }
 
+    private fun tapPopupItem(text: String) {
+        val pw = org.robolectric.Shadows.shadowOf(app).latestPopupWindow
+        val item = Screens.all(pw.contentView).filterIsInstance<android.widget.TextView>().first { it.text.toString() == text }
+        item.performClick(); Screens.idle()
+    }
+
+    private fun popupTexts(): List<String> {
+        val pw = org.robolectric.Shadows.shadowOf(app).latestPopupWindow
+        return Screens.all(pw.contentView).filterIsInstance<android.widget.TextView>().map { it.text.toString() }
+    }
+
     /** Read all in the overflow menu: only while something is unread, asked first, Cancel changes nothing. */
     @Test fun readAllAsksThenMarksEveryConversationRead() {
         tab(R.string.tab_messages)
         val n = app.state.unreadTotal
         assertTrue("the fixture has unread texts", n > 0)
         tap(byDesc(a, s(R.string.more_options)))
-        val menu1 = org.robolectric.shadows.ShadowPopupMenu.getLatestPopupMenu()
-        menu1.menu.performIdentifierAction(1, 0); Screens.idle()
+        tapPopupItem(s(R.string.read_all))
         alert()!!.getButton(AlertDialog.BUTTON_NEGATIVE).performClick(); Screens.idle()
         assertEquals(n, app.state.unreadTotal)
         tap(byDesc(a, s(R.string.more_options)))
-        val menu2 = org.robolectric.shadows.ShadowPopupMenu.getLatestPopupMenu()
-        menu2.menu.performIdentifierAction(1, 0); Screens.idle()
+        tapPopupItem(s(R.string.read_all))
         val d = alert()!!
         assertTrue(Screens.all(d.window!!.decorView).filterIsInstance<android.widget.TextView>().any { it.text.contains(n.toString()) })
         d.getButton(AlertDialog.BUTTON_POSITIVE).performClick(); Screens.idle()
         assertEquals(0, app.state.unreadTotal)
         tap(byDesc(a, s(R.string.more_options)))
-        val menu3 = org.robolectric.shadows.ShadowPopupMenu.getLatestPopupMenu()
-        assertNull("read all leaves the menu once nothing is unread", menu3.menu.findItem(1))
+        assertFalse("read all leaves the menu once nothing is unread", popupTexts().contains(s(R.string.read_all)))
     }
 
     @Test fun messagesToolsOpenTheirScreens() {
         tab(R.string.tab_messages)
         tap(byDesc(a, s(R.string.more_options)))
-        org.robolectric.shadows.ShadowPopupMenu.getLatestPopupMenu().menu.performIdentifierAction(2, 0); Screens.idle()
+        tapPopupItem(s(R.string.starred_messages))
         assertEquals(StarredActivity::class.java.name, started()?.component?.className)
         tap(byDesc(a, s(R.string.more_options)))
-        org.robolectric.shadows.ShadowPopupMenu.getLatestPopupMenu().menu.performIdentifierAction(3, 0); Screens.idle()
+        tapPopupItem(s(R.string.scheduled_title))
         assertEquals(ScheduledActivity::class.java.name, started()?.component?.className)
         tap(byDesc(a, s(R.string.more_options)))
-        org.robolectric.shadows.ShadowPopupMenu.getLatestPopupMenu().menu.performIdentifierAction(5, 0); Screens.idle()
+        tapPopupItem(s(R.string.folder_new))
         assertEquals(FolderActivity::class.java.name, started()?.component?.className)
         tap(byDesc(a, s(R.string.more_options)))
-        org.robolectric.shadows.ShadowPopupMenu.getLatestPopupMenu().menu.performIdentifierAction(6, 0); Screens.idle()
+        tapPopupItem(s(R.string.chips_arrange))
         assertEquals(ChipsActivity::class.java.name, started()?.component?.className)
     }
 
@@ -212,7 +220,7 @@ class MainScreenTest {
 
     @Test fun clearAllAsksFirst() {
         tap(byDesc(a, s(R.string.more_options)))
-        org.robolectric.shadows.ShadowPopupMenu.getLatestPopupMenu().menu.performIdentifierAction(1, 0); Screens.idle()
+        tapPopupItem(s(R.string.clear_all))
         assertTrue(dialogTexts(alert()!!).contains(s(R.string.clear_recents_confirm)))
     }
 
@@ -222,12 +230,15 @@ class MainScreenTest {
         tab(R.string.tab_contacts)
         val l = list(a)
         tapRow(l, rowWith(l, "Ada Test"))
-        val d = alert()!!
-        val items = (0 until d.listView.adapter.count).map { d.listView.adapter.getItem(it).toString().let(Screens::plain) }
-        assertEquals(listOf(s(R.string.call_number, app.format(ADA)), s(R.string.message_number, app.format(ADA)), s(R.string.unfavourite),
-            s(R.string.edit), s(R.string.block)).map(Screens::plain), items)
+        val d = Screens.dialog()!!
+        val views = Screens.all(d.window!!.decorView)
+        val labels = views.filterIsInstance<android.widget.TextView>().map { Screens.plain(it.text) }
+        val descs = views.mapNotNull { it.contentDescription?.toString() }
+        assertTrue("$labels", labels.containsAll(listOf(s(R.string.call), s(R.string.message), s(R.string.block))))
+        assertTrue("$descs", descs.containsAll(listOf(s(R.string.unfavourite), s(R.string.edit))))
         // "Message" opens the conversation.
-        d.listView.performItemClick(d.listView.adapter.getView(1, null, d.listView), 1, 1); Screens.idle()
+        val msgPill = views.first { v -> Screens.all(v).filterIsInstance<android.widget.TextView>().any { it.text == s(R.string.message) } && v.isClickable }
+        msgPill.performClick(); Screens.idle()
         assertEquals(ThreadActivity::class.java.name, started()?.component?.className)
     }
 
@@ -389,8 +400,9 @@ class MainScreenTest {
         tab(R.string.tab_contacts)
         val l = list(a)
         tapRow(l, rowWith(l, "Ada Test"))
-        d = alert()!!
-        d.listView.performItemClick(d.listView.adapter.getView(0, null, d.listView), 0, 0); Screens.idle()
+        val contactViews = Screens.all(Screens.dialog()!!.window!!.decorView)
+        val callPill = contactViews.first { v -> Screens.all(v).filterIsInstance<android.widget.TextView>().any { it.text == s(R.string.call) } && v.isClickable }
+        callPill.performClick(); Screens.idle()
         d = alert()!!
         assertTrue(dialogTexts(d).toString(), dialogTexts(d).contains(s(R.string.call_number, app.displayName(ADA))))
         assertEquals(listOf(s(R.string.sim_n_name, 1, "Line A"), s(R.string.sim_n_name, 2, "Line B")), items(d))
