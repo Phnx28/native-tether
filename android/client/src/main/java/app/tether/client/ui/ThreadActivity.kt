@@ -164,8 +164,62 @@ class ThreadActivity : Activity() {
 
         // Floating ColorOS 17 frosted-glass pill composer (img 5).
         val compMat = GlassMaterials.bottomBar(dark)
-        val compRadius = dp(Coui.COMPOSE_RADIUS).toFloat()
-        composerWrap = android.widget.FrameLayout(this).apply {
+        val compRadius = dp(22).toFloat()
+        composerWrap = android.widget.FrameLayout(this)
+        val bar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; isBaselineAligned = false; gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(12), dp(8), dp(12), dp(8))
+        }
+        // The SIM this text goes out on (dual-SIM phones only): tap to choose.
+        simButton = button("", Look.TONAL, colorId = R.color.text) { pickSim() }.apply {
+            textSize = 11f; minHeight = dp(32); minimumHeight = dp(32); setPadding(dp(10), dp(2), dp(10), dp(2))
+            layoutParams = LinearLayout.LayoutParams(-2, dp(32)).apply { marginEnd = dp(8) }
+        }
+        bar.addView(simButton)
+        input = EditText(this).apply {
+            hint = getString(R.string.text_message); setTextColor(col(R.color.text)); setHintTextColor(col(R.color.muted)); maxLines = 5
+            background = null; textSize = 16f; setPadding(dp(16), dp(10), dp(16), dp(10))
+            setLineSpacing(dp(2).toFloat(), 1f)
+            setText(initialBody?.takeIf { it.isNotBlank() } ?: app.state.draft(address))
+            addTextChangedListener(object : android.text.TextWatcher {
+                override fun beforeTextChanged(t: CharSequence?, a: Int, b: Int, c: Int) {}
+                override fun onTextChanged(t: CharSequence?, a: Int, b: Int, c: Int) {}
+                override fun afterTextChanged(e: android.text.Editable?) {
+                    val has = !e.isNullOrBlank()
+                    sendButton.isEnabled = has
+                    val visible = sendButton.visibility == View.VISIBLE
+                    if (has && !visible) {
+                        sendButton.visibility = View.VISIBLE
+                        if (android.animation.ValueAnimator.areAnimatorsEnabled()) {
+                            sendButton.alpha = 0f
+                            sendButton.scaleX = 0.6f
+                            sendButton.scaleY = 0.6f
+                            sendButton.animate()
+                                .alpha(1f).scaleX(1f).scaleY(1f)
+                                .setDuration(Coui.FADE_MS)
+                                .setInterpolator(Coui.EASE_DECELERATE)
+                                .start()
+                        } else {
+                            sendButton.alpha = 1f
+                            sendButton.scaleX = 1f
+                            sendButton.scaleY = 1f
+                        }
+                    } else if (!has && visible) {
+                        if (android.animation.ValueAnimator.areAnimatorsEnabled()) {
+                            sendButton.animate()
+                                .alpha(0f).scaleX(0.6f).scaleY(0.6f)
+                                .setDuration(Coui.FADE_MS)
+                                .setInterpolator(Coui.EASE_ACCELERATE)
+                                .withEndAction { sendButton.visibility = View.GONE }
+                                .start()
+                        } else {
+                            sendButton.visibility = View.GONE
+                        }
+                    }
+                }
+            })
+        }
+        val inputGlassWrap = android.widget.FrameLayout(this).apply {
             // Messages uses an 8dp ordinary shadow (#8a000000), not a generic 10dp elevation.
             elevation = dp(8).toFloat()
             clipToOutline = true
@@ -182,11 +236,9 @@ class ThreadActivity : Activity() {
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         }
         composerBlurView = cBlur
-        composerWrap.addView(cBlur, android.widget.FrameLayout.LayoutParams(-1, -1))
-        val bar = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL; isBaselineAligned = false; gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(8), dp(4), dp(8), dp(4))
-            minimumHeight = dp(Coui.COMPOSE_HEIGHT)
+        inputGlassWrap.addView(cBlur, android.widget.FrameLayout.LayoutParams(-1, -1))
+        val inputWrap = android.widget.FrameLayout(this).apply {
+            minimumHeight = dp(44)
             background = CouiRimDrawable(
                 rimColor = context.getColor(R.color.mask_white),
                 cornerRadiiPx = floatArrayOf(compRadius, compRadius, compRadius, compRadius, compRadius, compRadius, compRadius, compRadius),
@@ -201,46 +253,23 @@ class ThreadActivity : Activity() {
                     else intArrayOf(0x66FFFFFF, 0x10000000, 0x10000000, 0x24000000),
             )
         }
-        // The SIM this text goes out on (dual-SIM phones only): tap to choose.
-        simButton = button("", Look.TONAL, colorId = R.color.text) { pickSim() }.apply {
-            textSize = 11f; minHeight = dp(32); minimumHeight = dp(32); setPadding(dp(10), dp(2), dp(10), dp(2))
-            layoutParams = LinearLayout.LayoutParams(-2, dp(32)).apply { marginEnd = dp(4) }
-        }
-        bar.addView(simButton)
-        input = EditText(this).apply {
-            hint = getString(R.string.text_message); setTextColor(col(R.color.text)); setHintTextColor(col(R.color.muted)); maxLines = 5
-            background = null; textSize = 16f; setPadding(dp(8), dp(8), dp(8), dp(8))
-            setLineSpacing(dp(2).toFloat(), 1f)
-            setText(initialBody?.takeIf { it.isNotBlank() } ?: app.state.draft(address))
-            addTextChangedListener(object : android.text.TextWatcher {
-                override fun beforeTextChanged(t: CharSequence?, a: Int, b: Int, c: Int) {}
-                override fun onTextChanged(t: CharSequence?, a: Int, b: Int, c: Int) {}
-                override fun afterTextChanged(e: android.text.Editable?) {
-                    val has = !e.isNullOrBlank()
-                    sendButton.isEnabled = has
-                    sendButton.alpha = if (has) 1f else 0.4f
-                }
-            })
-        }
-        bar.addView(input.weight())
+        inputWrap.addView(input, android.widget.FrameLayout.LayoutParams(-1, -2, Gravity.CENTER_VERTICAL))
+        inputGlassWrap.addView(inputWrap, android.widget.FrameLayout.LayoutParams(-1, -2))
+        bar.addView(inputGlassWrap, LinearLayout.LayoutParams(0, -2, 1f))
         sendButton = ButtonFrame(this).apply {
-            val fill = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(if (dark) 0x33FFFFFF else 0x1F000000) }
-            val mask = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(context.getColor(R.color.mask_white)) }
-            background = android.graphics.drawable.RippleDrawable(rippleColor(R.color.text), fill, mask)
-            addView(android.widget.ImageView(context).apply { setImageDrawable(icon(R.drawable.ic_send_up, R.color.text, 18)) },
-                android.widget.FrameLayout.LayoutParams(dp(18), dp(18), Gravity.CENTER))
+            background = pressable(col(R.color.accent), R.color.on_accent, oval = true)
+            addView(android.widget.ImageView(context).apply { setImageDrawable(icon(R.drawable.ic_send_up, R.color.on_accent, 26)) },
+                android.widget.FrameLayout.LayoutParams(dp(26), dp(26), Gravity.CENTER))
             contentDescription = getString(R.string.send)
             isClickable = true; isFocusable = true
             isEnabled = input.text.isNotBlank()
-            alpha = if (isEnabled) 1f else 0.4f
+            visibility = if (isEnabled) View.VISIBLE else View.GONE
             setOnClickListener { send() }
             setOnLongClickListener { performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS); scheduleNew(); true }
         }
-        bar.addView(sendButton, LinearLayout.LayoutParams(dp(36), dp(36)).apply { marginStart = dp(6) })
+        bar.addView(sendButton, LinearLayout.LayoutParams(dp(44), dp(44)).apply { marginStart = dp(8) })
         composerWrap.addView(bar, android.widget.FrameLayout.LayoutParams(-1, -2))
-        root.addView(composerWrap, android.widget.FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM).apply {
-            setMargins(dp(16), 0, dp(16), dp(10))
-        })
+        root.addView(composerWrap, android.widget.FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
         setContentView(root)
         fitSystemBars(root)
         headerStack.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> scheduleThreadBlur() }
@@ -318,7 +347,7 @@ class ThreadActivity : Activity() {
         if (first && focusAt >= 0) {
             list.setSelectionFromTop(focusAt, resources.displayMetrics.heightPixels / 4)
             // Lit for a moment, then as the others.
-            list.postDelayed({ focus = null; render() }, 1600)
+            list.postDelayed({ focus = null; render() }, 3000L)
         } else if (first && unreadAt >= 0) list.setSelectionFromTop(unreadAt, dp(8))
         else if (atEnd || toEnd || msgs.size + waiting.size != lastCount) {
             // After the rows are laid out, so the newest text (and the space under it) is fully in view.

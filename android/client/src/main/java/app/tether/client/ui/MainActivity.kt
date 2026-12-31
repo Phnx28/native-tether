@@ -121,7 +121,7 @@ class MainActivity : Activity() {
             clipToOutline = true
             outlineProvider = object : android.view.ViewOutlineProvider() {
                 override fun getOutline(view: View, outline: android.graphics.Outline) {
-                    val r = dp(Coui.NAV_HEIGHT / 2).toFloat()
+                    val r = dp(28).toFloat()
                     outline.setRoundRect(0, 0, view.width, view.height, r)
                 }
             }
@@ -129,14 +129,14 @@ class MainActivity : Activity() {
             elevation = dp(13).toFloat()
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         }
-        stage.addView(navBlurView, FrameLayout.LayoutParams(-1, dp(Coui.NAV_HEIGHT), Gravity.BOTTOM).apply {
+        stage.addView(navBlurView, FrameLayout.LayoutParams(-1, dp(56), Gravity.BOTTOM).apply {
             setMargins(dp(Coui.NAV_MARGIN_H), 0, dp(Coui.NAV_MARGIN_H), dp(Coui.NAV_MARGIN_B))
         })
         val bar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; isBaselineAligned = false
-            minimumHeight = dp(Coui.NAV_HEIGHT)
-            setPadding(dp(8), dp(4), dp(8), dp(4))
-            background = couiGlassNavDrawable()
+            minimumHeight = dp(56)
+            setPadding(dp(8), 0, dp(8), 0)
+            background = couiGlassNavDrawable(28)
             elevation = dp(14).toFloat()
             OplusGlass.applyEdge(this, edgeType = 1, edgeWidthDp = 1.6f, edgeAlpha = 0.14f)
         }
@@ -154,7 +154,7 @@ class MainActivity : Activity() {
             tabs += t
             bar.addView(t, LinearLayout.LayoutParams(0, -2, 1f))
         }
-        stage.addView(bar, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM).apply {
+        stage.addView(bar, FrameLayout.LayoutParams(-1, dp(56), Gravity.BOTTOM).apply {
             setMargins(dp(Coui.NAV_MARGIN_H), 0, dp(Coui.NAV_MARGIN_H), dp(Coui.NAV_MARGIN_B))
         })
         stage.viewTreeObserver.addOnScrollChangedListener { scheduleNavBlur() }
@@ -236,7 +236,13 @@ class MainActivity : Activity() {
         if (!keypadOpen) return
         keypadOpen = false; listTab = -1
         watchKeypadBack(false)
-        render()
+        val sheet = if (::keypadSheet.isInitialized && keypadRoot?.parent != null) keypadSheet else null
+        if (sheet != null && android.animation.ValueAnimator.areAnimatorsEnabled()) {
+            sheet.animate().alpha(0f).setDuration(Coui.FADE_MS).setInterpolator(Coui.EASE_STANDARD)
+                .withEndAction { render() }.start()
+        } else {
+            render()
+        }
     }
 
     private fun watchKeypadBack(on: Boolean) {
@@ -423,30 +429,54 @@ class MainActivity : Activity() {
                     setPadding(dp(16), dp(2), dp(16), dp(8))
                 }
                 if (hint != null) {
-                    top.addView(EditText(this).apply {
-                        background = couiGlassPillDrawable(23)
-                        setPadding(dp(16), 0, dp(14), 0)
+                    val searchField = EditText(this).apply {
+                        background = couiGlassPillDrawable(Coui.SEARCH_HEIGHT / 2)
+                        setPadding(dp(12), 0, dp(if (query.isNotEmpty()) 40 else 12), 0)
                         gravity = Gravity.CENTER_VERTICAL
-                        minHeight = dp(Coui.SEARCH_HEIGHT); minimumHeight = dp(Coui.SEARCH_HEIGHT); textSize = 15f
-                        setCompoundDrawablesRelative(icon(R.drawable.ic_search_oppo, R.color.muted, 18), null, null, null)
-                        compoundDrawablePadding = dp(10)
+                        minHeight = dp(Coui.SEARCH_HEIGHT); minimumHeight = dp(Coui.SEARCH_HEIGHT); textSize = 16f
+                        setCompoundDrawablesRelative(icon(R.drawable.ic_search_oppo, R.color.muted, 20), null, null, null)
+                        compoundDrawablePadding = dp(8)
                         this.hint = hint; setText(query); setSingleLine(); setTextColor(col(R.color.text)); setHintTextColor(col(R.color.muted))
-                        addTextChangedListener(object : TextWatcher {
-                            override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
-                            override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
-                            override fun afterTextChanged(e: Editable?) { query = e?.toString() ?: ""; render() }
+                    }
+                    val clearSearch = ButtonFrame(this).apply {
+                        tag = "search.clear"
+                        contentDescription = "Clear search"
+                        visibility = if (query.isNotEmpty()) View.VISIBLE else View.GONE
+                        background = pressable(col(R.color.press_overlay), R.color.text, oval = true)
+                        addView(android.widget.ImageView(context).apply {
+                            setImageDrawable(icon(R.drawable.ic_close, R.color.muted, 12))
+                            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                        }, FrameLayout.LayoutParams(dp(12), dp(12), Gravity.CENTER))
+                        isClickable = true; isFocusable = true
+                        setOnClickListener { searchField.setText("") }
+                    }
+                    val searchPill = FrameLayout(this).apply {
+                        addView(searchField, FrameLayout.LayoutParams(-1, dp(Coui.SEARCH_HEIGHT)))
+                        addView(clearSearch, FrameLayout.LayoutParams(dp(20), dp(20), Gravity.END or Gravity.CENTER_VERTICAL).apply {
+                            marginEnd = dp(12)
                         })
-                    }, LinearLayout.LayoutParams(0, dp(Coui.SEARCH_HEIGHT), 1f))
+                    }
+                    searchField.addTextChangedListener(object : TextWatcher {
+                        override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+                        override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+                        override fun afterTextChanged(e: Editable?) {
+                            query = e?.toString() ?: ""
+                            clearSearch.visibility = if (query.isNotEmpty()) View.VISIBLE else View.GONE
+                            searchField.setPadding(dp(12), 0, dp(if (query.isNotEmpty()) 40 else 12), 0)
+                            render()
+                        }
+                    })
+                    top.addView(searchPill, LinearLayout.LayoutParams(0, dp(Coui.SEARCH_HEIGHT), 1f))
                     // Separate glass Cancel pill matching ColorOS 17 search screen (img 1).
                     top.addView(ButtonView(this).apply {
                         text = getString(android.R.string.cancel)
-                        textSize = 15f
+                        textSize = 16f
                         setTextColor(col(R.color.text))
                         gravity = Gravity.CENTER
                         textAlignment = View.TEXT_ALIGNMENT_CENTER
-                        setPadding(dp(18), 0, dp(18), 0)
+                        setPadding(dp(15), 0, dp(15), 0)
                         minHeight = dp(Coui.SEARCH_HEIGHT); minimumHeight = dp(Coui.SEARCH_HEIGHT)
-                        background = couiGlassPillDrawable(23)
+                        background = couiGlassPillDrawable(Coui.SEARCH_HEIGHT / 2)
                         isClickable = true; isFocusable = true
                         setOnClickListener { searchOpen = false; query = ""; listTab = -1; render() }
                     }, LinearLayout.LayoutParams(-2, dp(Coui.SEARCH_HEIGHT)).apply { marginStart = dp(10) })
@@ -560,6 +590,7 @@ class MainActivity : Activity() {
                 contentDescription = getString(R.string.tab_keypad)
                 isClickable = true; isFocusable = true
                 setOnClickListener { openKeypad() }
+                CouiMotion.attachIrisPress(this)
             }
             frame.addView(dialFab, FrameLayout.LayoutParams(dp(56), dp(56), Gravity.END or Gravity.BOTTOM).apply {
                 marginEnd = dp(18); bottomMargin = dp(Coui.NAV_HEIGHT + Coui.NAV_MARGIN_B + 16)
@@ -618,7 +649,7 @@ class MainActivity : Activity() {
         val set = picked ?: return
         val ids = idsOf(items.getOrNull(pos) ?: return, items)
         if (ids.isNotEmpty() && set.containsAll(ids)) set.removeAll(ids.toSet()) else set.addAll(ids)
-        list?.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK)
+        list?.let { CouiHaptics.tick(it) }
         render()   // stays selecting with nothing picked (a day picked and unpicked again); ✕ or Back ends it
     }
 
@@ -786,7 +817,7 @@ class MainActivity : Activity() {
     private var recentsScrolling = false
     private var bubbleShown = false
     /** One fade for every render's listener, so a later render can still cancel it. */
-    private val bubbleFade = Runnable { bubbleShown = false; dayBubble?.animate()?.alpha(0f)?.setDuration(250)?.start() }
+    private val bubbleFade = Runnable { bubbleShown = false; dayBubble?.animate()?.alpha(0f)?.setDuration(Coui.FADE_MS)?.setInterpolator(Coui.EASE_STANDARD)?.start() }
 
     /**
      * The bubble that names the day being scrolled through (as the Samsung Phone app does), "Today" at the top too.
@@ -808,7 +839,7 @@ class MainActivity : Activity() {
             bubble.removeCallbacks(bubbleFade)
             if (bubbleShown) return
             bubbleShown = true
-            bubble.animate().cancel(); bubble.animate().alpha(1f).setDuration(120).start()
+            bubble.animate().cancel(); bubble.animate().alpha(1f).setDuration(Coui.FADE_MS).setInterpolator(Coui.EASE_STANDARD).start()
         }
         list?.setOnScrollListener(object : android.widget.AbsListView.OnScrollListener {
             override fun onScrollStateChanged(v: android.widget.AbsListView, state: Int) {
@@ -1097,6 +1128,10 @@ class MainActivity : Activity() {
         if (keypadRoot?.parent == null) {
             content.removeAllViews()
             content.addView(buildKeypad().also { keypadRoot = it })
+            if (::keypadSheet.isInitialized) {
+                keypadSheet.translationY = dp(420).toFloat()
+                CouiMotion.springTranslationY(keypadSheet, 0f, CouiMotion.SHEET_SOFT)
+            }
         }
         updateKeypad()
     }
@@ -1196,9 +1231,9 @@ class MainActivity : Activity() {
         }
         // Drag handle pill (exact Image 5).
         sheet.addView(View(this).apply {
-            background = couiSurface(R.color.surface_raised, 3)
+            background = couiSurface(R.color.press_overlay, 2)
             setOnClickListener { closeKeypad() }
-        }, LinearLayout.LayoutParams(dp(36), dp(4)).apply { bottomMargin = dp(14) })
+        }, LinearLayout.LayoutParams(dp(36), dp(4)).apply { topMargin = dp(10); bottomMargin = dp(6) })
 
         val keys = listOf("1" to "oo", "2" to "ABC", "3" to "DEF", "4" to "GHI", "5" to "JKL", "6" to "MNO", "7" to "PQRS", "8" to "TUV", "9" to "WXYZ", "*" to ",", "0" to "+", "#" to ";")
         val keyHeight = if (resources.configuration.screenHeightDp < 690) 52 else 58
@@ -1418,6 +1453,7 @@ class MainActivity : Activity() {
                 val target = number.toString()
                 if (target.isNotBlank()) dialTargetWithChoice(target)
             }
+            CouiMotion.attachIrisPress(this, 0.92f)
         }
         keypadCalls.addView(callPill, LinearLayout.LayoutParams(-1, -1))
         scheduleKeypadBlur()
@@ -1448,7 +1484,7 @@ class MainActivity : Activity() {
         val convs = all.filter { c -> inChip(c, chatFilter) && (Search.matches(query, listOfNotNull(s.name(c.address)), listOf(c.address)) ||
             (query.length > 1 && byThread[c.thread].orEmpty().any { Search.fold(it.body).contains(Search.fold(query)) })) }
         val fresh = !(list != null && listTab == tab)
-        if (fresh) chipRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(16), dp(2), dp(16), dp(8)) }
+        if (fresh) chipRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(20), dp(2), dp(20), dp(8)) }
         val chips = chipRow!!
         chips.removeAllViews()
         if (showChips) {
@@ -1514,6 +1550,7 @@ class MainActivity : Activity() {
                             .setPositiveButton(R.string.next) { _, _ -> dialable(f.text.toString()).takeIf { it.isNotEmpty() }?.let { openThread(it) } }
                             .setNegativeButton(android.R.string.cancel, null).show()
                     }
+                    CouiMotion.attachIrisPress(this)
                 }
                 frame.addView(plus, FrameLayout.LayoutParams(dp(56), dp(56), Gravity.END or Gravity.BOTTOM).apply {
                     marginEnd = dp(18); bottomMargin = dp(Coui.NAV_HEIGHT + Coui.NAV_MARGIN_B + 16)
@@ -1537,10 +1574,11 @@ class MainActivity : Activity() {
     /** A chip of the Messages / Calls list: Oppo Green on Phone tabs, Oppo Blue on Messages. */
     private fun chip(text: String, on: Boolean, onLong: (() -> Unit)?, onClick: () -> Unit): TextView {
         val activeColor = if (tab == TAB_MESSAGES) R.color.accent_blue else R.color.accent
-        return label(text, if (on) R.color.on_accent else R.color.text, 14f, bold = on).apply {
-            setSingleLine(); gravity = Gravity.CENTER; setPadding(dp(14), 0, dp(14), 0); minHeight = dp(36); minimumHeight = dp(36)
-            background = pressable(if (on) col(activeColor) else col(R.color.pill_bg), if (on) R.color.on_accent else activeColor)
-            layoutParams = LinearLayout.LayoutParams(-2, dp(36)).apply { marginEnd = dp(8) }
+        return label(text, if (on) R.color.on_accent else R.color.text, 14f).apply {
+            typeface = Typeface.create(typeface, 500, false)
+            setSingleLine(); gravity = Gravity.CENTER; setPadding(dp(12), 0, dp(12), 0); minHeight = dp(32); minimumHeight = dp(32)
+            background = pressable(if (on) col(activeColor) else col(R.color.chip_unselected_bg), if (on) R.color.on_accent else activeColor)
+            layoutParams = LinearLayout.LayoutParams(-2, dp(32)).apply { marginEnd = dp(8) }
             isClickable = true; isFocusable = true; isSelected = on
             setOnClickListener { onClick() }
             onLong?.let { l -> setOnLongClickListener { l(); true } }
@@ -1623,7 +1661,7 @@ class MainActivity : Activity() {
     private fun toggleChat(thread: Long) {
         val set = pickedChats ?: return
         if (!set.remove(thread)) set += thread
-        list?.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK)
+        list?.let { CouiHaptics.tick(it) }
         render()
     }
 
@@ -1728,7 +1766,7 @@ class MainActivity : Activity() {
         // conversation_icon is 36dp at top 14/start 16. The red dot ends at the 56dp guide,
         // sits at top 9, and keeps the window-background cutout stroke.
         val pic = FrameLayout(this).apply {
-            layoutParams = LinearLayout.LayoutParams(dp(Coui.CONV_AVATAR_SIZE), dp(Coui.CONV_ROW_HEIGHT))
+            layoutParams = LinearLayout.LayoutParams(dp(Coui.CONV_AVATAR_SIZE), -2)
             clipChildren = false
             clipToPadding = false
             addView(basePic, FrameLayout.LayoutParams(dp(Coui.CONV_AVATAR_SIZE), dp(Coui.CONV_AVATAR_SIZE), Gravity.TOP or Gravity.START).apply {
@@ -1754,7 +1792,12 @@ class MainActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL
             isBaselineAligned = false
             gravity = Gravity.CENTER_VERTICAL
-            addView(label(who, R.color.text, Coui.CONV_NAME_TEXT_SP).apply {
+            addView(label(who, R.color.text, 16f).apply {
+                typeface = if (Build.VERSION.SDK_INT >= 28) {
+                    Typeface.create(typeface, 575, false)
+                } else {
+                    Typeface.create("sans-serif-medium", Typeface.NORMAL)
+                }
                 setSingleLine()
                 ellipsize = android.text.TextUtils.TruncateAt.END
                 setPadding(0, 0, dp(8), 0)
@@ -1776,7 +1819,7 @@ class MainActivity : Activity() {
         val texts = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             addView(nameLine, LinearLayout.LayoutParams(-1, -2))
-            addView(label(preview, R.color.muted, Coui.CONV_SECONDARY_TEXT_SP).apply {
+            addView(label(preview, R.color.muted, 13f).apply {
                 maxLines = 2
                 ellipsize = android.text.TextUtils.TruncateAt.END
                 setLineSpacing(0f, 1.15f)
@@ -1789,8 +1832,7 @@ class MainActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL
             isBaselineAligned = false
             gravity = Gravity.TOP
-            setPadding(dp(16), 0, dp(16), dp(12))
-            minimumHeight = dp(Coui.CONV_ROW_HEIGHT)
+            setPadding(dp(16), 0, dp(16), 0)
             addView(pic)
             addView(texts, LinearLayout.LayoutParams(0, -2, 1f).apply {
                 marginStart = dp(16)
@@ -1799,6 +1841,7 @@ class MainActivity : Activity() {
         }
         return LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
+            minimumHeight = dp(80)
             // ListItemRoundBgSelectorStyle: 8dp side inset, 12dp radius, transparent default,
             // container8 for pressed/selected; no accent tint or divider is substituted.
             background = couiListItemBackground()
@@ -1958,7 +2001,8 @@ class MainActivity : Activity() {
                 textSize = 15f
                 setTextColor(col(R.color.text))
                 isChecked = app.identity.wifiLinkEnabled
-                setOnCheckedChangeListener { _, on ->
+                setOnCheckedChangeListener { btn, on ->
+                    CouiHaptics.toggle(btn, on)
                     app.identity.wifiLinkEnabled = on
                     app.link.wifiLinkChanged()
                 }
@@ -2111,7 +2155,7 @@ class MainActivity : Activity() {
                     text = getString(title); textSize = 16f; setTextColor(col(R.color.text)); isChecked = on == true
                     isEnabled = on != null && s.netPending == null
                     setPadding(0, dp(8), 0, dp(8))
-                    setOnCheckedChangeListener { _, v -> if (v != on) s.setNet(what, v) }
+                    setOnCheckedChangeListener { btn, v -> CouiHaptics.toggle(btn, v); if (v != on) s.setNet(what, v) }
                 })
             }
             fun current(key: String) = net?.opt(key) as? Boolean
@@ -2209,7 +2253,8 @@ class MainActivity : Activity() {
         c.addView(Switch(this).apply {
             text = getString(R.string.use_phone_app); textSize = 16f; setTextColor(col(R.color.text)); isChecked = t.usePhoneApp
             setPadding(0, dp(8), 0, dp(8))
-            setOnCheckedChangeListener { _, v ->
+            setOnCheckedChangeListener { btn, v ->
+                CouiHaptics.toggle(btn, v)
                 t.usePhoneApp = v
                 if (v && !t.hasPhonePermissions()) requestPermissions(t.phonePermissions, 2)
             }

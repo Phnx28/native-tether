@@ -39,11 +39,11 @@ internal object Coui {
     const val CARD_RADIUS = 20
     const val SHEET_RADIUS = 32
     const val PILL_RADIUS = 28
-    const val DIALOG_RADIUS = 18
+    const val DIALOG_RADIUS = 30
     const val COMPOSE_RADIUS = 24
     const val COMPOSE_HEIGHT = 50
-    const val SEARCH_HEIGHT = 46
-    const val NAV_HEIGHT = 60
+    const val SEARCH_HEIGHT = 40
+    const val NAV_HEIGHT = 56
     const val NAV_MARGIN_H = 18
     const val NAV_MARGIN_B = 10
     const val HEADER_BTN_SIZE = 42
@@ -58,7 +58,7 @@ internal object Coui {
     const val CONV_ROW_INSET = 8
     const val CONV_ROW_RADIUS = 12
     const val CONV_NAME_TEXT_SP = 16f
-    const val CONV_SECONDARY_TEXT_SP = 14f
+    const val CONV_SECONDARY_TEXT_SP = 13f
     const val MESSAGE_LIST_TOP_PADDING = 8
     const val MESSAGE_LIST_BOTTOM_PADDING = 70
     const val BUBBLE_SNAP_DP = 10
@@ -69,9 +69,19 @@ internal object Coui {
     const val ANIM_DIALOG_ENTER_MS = 250L
     const val ANIM_DIALOG_EXIT_MS = 150L
     const val ANIM_BUBBLE_MS = 600L
+    const val FADE_MS = 180L
     /** Exact ColorOS 17 Phone/Telecom cubic bezier easing curve (style.md §9.1). */
     val EASE_PATH: android.view.animation.PathInterpolator by lazy {
         android.view.animation.PathInterpolator(0.3f, 0f, 0.1f, 1f)
+    }
+    val EASE_DECELERATE: android.view.animation.PathInterpolator by lazy {
+        android.view.animation.PathInterpolator(0.22f, 1f, 0.36f, 1f)
+    }
+    val EASE_STANDARD: android.view.animation.PathInterpolator by lazy {
+        android.view.animation.PathInterpolator(0.2f, 0f, 0f, 1f)
+    }
+    val EASE_ACCELERATE: android.view.animation.PathInterpolator by lazy {
+        android.view.animation.PathInterpolator(0.4f, 0f, 1f, 1f)
     }
 }
 
@@ -131,10 +141,10 @@ internal data class GlassMaterial(
     }
 
     /** Builds the public Android 12+ RenderEffect chain (returns null on API < 31 or Robolectric). */
-    fun buildRenderEffect(density: Float, snapshotScale: Float = 1f): RenderEffect? {
+    fun buildRenderEffect(density: Float, @Suppress("UNUSED_PARAMETER") snapshotScale: Float = 1f): RenderEffect? {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return null
         return runCatching {
-            val sigma = (blurDp * density * snapshotScale).coerceAtLeast(0.5f)
+            val sigma = (blurDp * density).coerceAtLeast(0.5f)
             var effect: RenderEffect = RenderEffect.createBlurEffect(sigma, sigma, Shader.TileMode.MIRROR)
             for (layer in layers) {
                 val cf = RenderEffect.createColorFilterEffect(BlendModeColorFilter(layer.color, layer.blendMode))
@@ -208,12 +218,14 @@ internal object GlassMaterials {
         GlassMaterial(px480(400f / 6f), listOf(GlassLayer(0xDCC8C8C8.toInt(), BlendMode.SRC_OVER), GlassLayer(0x376E6E6E.toInt(), BlendMode.COLOR_DODGE)), sampleOutside = true)
     }
 
-    /** Messages popup-list default tints; the solid background-top layer is added by couiPopupMenu. */
-    fun popup(dark: Boolean) = if (dark) {
-        GlassMaterial(px480(20f), listOf(GlassLayer(0x99262626.toInt(), BlendMode.SRC_OVER)))
-    } else {
-        GlassMaterial(px480(20f), listOf(GlassLayer(0xBFEEEEEE.toInt(), BlendMode.SRC_OVER), GlassLayer(0x99CDCDCD.toInt(), BlendMode.SRC_OVER)))
-    }
+    /** Messages popup-list glass layers; the opaque fallback is added by couiPopupMenu. */
+    fun popup(context: Context, dark: Boolean) = GlassMaterial(
+        (160f / 6f) / 3f,
+        listOf(
+            GlassLayer(context.getColor(R.color.popup_glass_l1), BlendMode.LUMINOSITY),
+            GlassLayer(context.getColor(R.color.popup_glass_l2), if (dark) BlendMode.OVERLAY else BlendMode.COLOR_DODGE),
+        ),
+    )
 }
 
 /**
@@ -480,17 +492,12 @@ fun Context.couiGlassPillDrawable(radiusDp: Int = 22, oval: Boolean = false, bri
         rimColor = col(R.color.mask_white),
         cornerRadiiPx = uniformRadii(r),
         fillColors = fill,
-        topStrength = if (dark) 0.11f else 0.30f,
-        bottomStrength = if (dark) 0.18f else 0.36f,
-        rimReachPx = 12f * d,
-        layerStepPx = 1.0f * d,
+        topStrength = 0.168f,
+        bottomStrength = 0.28f,
+        rimReachPx = 15f * d,
+        layerStepPx = 1.2f * d,
         oval = oval,
-        hairlineStrokePx = 0.65f * d,
-        hairlineColors = if (dark) {
-            intArrayOf(0x22FFFFFF, 0x08FFFFFF, 0x08FFFFFF, 0x1EFFFFFF)
-        } else {
-            intArrayOf(0x66FFFFFF, 0x10000000, 0x10000000, 0x22000000)
-        },
+        hairlineStrokePx = 0f,
     )
 }
 
@@ -502,12 +509,11 @@ fun Context.couiGreenCallDrawable(radiusDp: Int = 29): Drawable {
         rimColor = col(R.color.mask_white),
         cornerRadiiPx = uniformRadii(r),
         fillColors = intArrayOf(col(R.color.call_gradient_start), col(R.color.call_gradient_middle), col(R.color.call_gradient_end)),
-        topStrength = 0.28f,
-        bottomStrength = 0.16f,
-        rimReachPx = 14f * d,
-        layerStepPx = 1.1f * d,
-        hairlineStrokePx = 0.7f * d,
-        hairlineColors = intArrayOf(0x50FFFFFF, 0x16FFFFFF, 0x08FFFFFF, 0x20FFFFFF),
+        topStrength = 0.168f,
+        bottomStrength = 0.28f,
+        rimReachPx = 15f * d,
+        layerStepPx = 1.2f * d,
+        hairlineStrokePx = 0f,
     )
 }
 
@@ -558,35 +564,36 @@ fun Context.couiSegmented(
 ): LinearLayout = LinearLayout(this).apply {
     orientation = LinearLayout.HORIZONTAL
     gravity = Gravity.CENTER_VERTICAL
-    setPadding(dp(3), dp(3), dp(3), dp(3))
-    background = couiGlassPillDrawable(22)
+    minimumHeight = dp(40)
+    setPadding(dp(4), dp(4), dp(4), dp(4))
+    background = couiGlassPillDrawable(20)
     for ((key, title) in options) {
         val active = key == selected
         addView(ButtonView(context).apply {
             text = title
-            textSize = 14f
+            textSize = 15f
             maxLines = 1
             gravity = Gravity.CENTER
             textAlignment = View.TEXT_ALIGNMENT_CENTER
             isSelected = active
-            setTypeface(typeface, if (active) Typeface.BOLD else Typeface.NORMAL)
+            typeface = Typeface.create(typeface, 500, false)
             setTextColor(col(if (active) R.color.text else R.color.muted))
             setPadding(dp(16), dp(6), dp(16), dp(6))
-            minHeight = dp(36)
-            minimumHeight = dp(36)
+            minHeight = dp(32)
+            minimumHeight = dp(32)
             background = if (active) {
-                couiGlassPillDrawable(18, bright = true)
+                couiGlassPillDrawable(16, bright = true)
             } else {
                 RippleDrawable(
                     rippleColor(R.color.text),
                     null,
-                    GradientDrawable().apply { cornerRadius = dp(18).toFloat(); setColor(context.getColor(R.color.mask_white)) },
+                    GradientDrawable().apply { cornerRadius = dp(16).toFloat(); setColor(context.getColor(R.color.mask_white)) },
                 )
             }
             isClickable = true
             isFocusable = true
             setOnClickListener { onSelect(key) }
-        }, LinearLayout.LayoutParams(-2, dp(36)))
+        }, LinearLayout.LayoutParams(0, dp(32), 1f))
     }
 }
 
@@ -615,16 +622,11 @@ fun Context.couiDialKey(
         } else {
             intArrayOf(0xE6FFFFFF.toInt(), 0xD2EFEFF2.toInt())
         },
-        topStrength = if (dark) 0.09f else 0.30f,
-        bottomStrength = if (dark) 0.15f else 0.36f,
-        rimReachPx = 14f * d,
-        layerStepPx = 1.1f * d,
-        hairlineStrokePx = 0.6f * d,
-        hairlineColors = if (dark) {
-            intArrayOf(0x22FFFFFF, 0x07FFFFFF, 0x07FFFFFF, 0x1AFFFFFF)
-        } else {
-            intArrayOf(0x66FFFFFF, 0x10000000, 0x0A000000, 0x1A000000)
-        },
+        topStrength = 0.168f,
+        bottomStrength = 0.28f,
+        rimReachPx = 15f * d,
+        layerStepPx = 1.2f * d,
+        hairlineStrokePx = 0f,
     )
     val mask = GradientDrawable().apply { cornerRadius = radius; setColor(context.getColor(R.color.mask_white)) }
     val rippleTint = ColorStateList.valueOf(fgColor).withAlpha(0x30)
@@ -650,6 +652,7 @@ fun Context.couiDialKey(
                 gravity = Gravity.CENTER
                 textAlignment = View.TEXT_ALIGNMENT_CENTER
                 includeFontPadding = false
+                setLineSpacing(0f, 0.9f)
             })
         }
     }
@@ -657,10 +660,8 @@ fun Context.couiDialKey(
     contentDescription = if (letters.isNullOrEmpty()) digit else "$digit, $letters"
     isClickable = true
     isFocusable = true
-    setOnClickListener {
-        performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-        onClick()
-    }
+    setOnClickListener { onClick() }
+    CouiMotion.attachIrisPress(this, 0.92f)
     onLong?.let { l ->
         setOnLongClickListener {
             performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
@@ -706,7 +707,7 @@ fun Context.couiAzRail(
                 val ch = items[(frac * items.size).toInt().coerceIn(0, items.lastIndex)]
                 if (ch != last) {
                     last = ch
-                    v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                    CouiHaptics.tick(v)
                     bubble.removeCallbacks(hide)
                     bubble.text = ch
                     bubble.visibility = View.VISIBLE
@@ -798,7 +799,8 @@ private class CouiIncallVfxDrawable(
     override fun getOpacity(): Int = PixelFormat.OPAQUE
 
     companion object {
-        private val INCALL_VFX_AGSL = """
+        const val INPUT_SHADER_PREFIX = "uniform shader inputShader;\n"
+        internal val INCALL_VFX_AGSL = """
             uniform vec2 _resolution;
             uniform vec2 _dither;
             uniform vec4 _opacity;
@@ -856,16 +858,65 @@ private class CouiIncallVfxDrawable(
     }
 }
 
+/**
+ * Applies the exact ob.c AGSL VFX as a hardware [RenderEffect] on Android 13+ (`createRuntimeShaderEffect`),
+ * falling back to [couiIncallBackground] below API 33 or if shader creation fails.
+ */
+fun View.applyCouiIncallVfx(ringing: Boolean = false, ended: Boolean = false) {
+    val fallback = context.couiIncallBackground(ringing, ended)
+    background = fallback
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+    val (circleColor, topColor, bottomColor) = when {
+        ended -> Triple(
+            floatArrayOf(0.922f, 0.231f, 0.184f),
+            floatArrayOf(0.235f, 0.063f, 0.063f, 1.0f),
+            floatArrayOf(0.047f, 0.016f, 0.016f, 1.0f),
+        )
+        ringing -> Triple(
+            floatArrayOf(0.0f, 0.741f, 0.075f),
+            floatArrayOf(0.004f, 0.235f, 0.106f, 1.0f),
+            floatArrayOf(0.004f, 0.047f, 0.016f, 1.0f),
+        )
+        else -> Triple(
+            floatArrayOf(0.0f, 0.5921569f, 0.48235294f),
+            floatArrayOf(0.003921569f, 0.20784314f, 0.23529412f, 1.0f),
+            floatArrayOf(0.003921569f, 0.043137256f, 0.047058824f, 1.0f),
+        )
+    }
+    val shader = runCatching {
+        android.graphics.RuntimeShader(
+            CouiIncallVfxDrawable.INPUT_SHADER_PREFIX + CouiIncallVfxDrawable.INCALL_VFX_AGSL
+        ).apply {
+            setFloatUniform("_backgroundTopColor", topColor)
+            setFloatUniform("_backgroundBottomColor", bottomColor)
+            setFloatUniform("_circleColor", circleColor)
+            setFloatUniform("_circleRadius", 1.0f, 0.35f, 1.0f)
+            setFloatUniform("_opacity", 0.21f, 0.0f, 1.0f, 1.0f)
+            setFloatUniform("_dither", 0.5f, 255.0f)
+            setFloatUniform("_resolution", width.coerceAtLeast(1080).toFloat(), height.coerceAtLeast(1920).toFloat())
+        }
+    }.getOrNull() ?: return
+    val applyEffect: () -> Unit = {
+        runCatching {
+            setRenderEffect(android.graphics.RenderEffect.createRuntimeShaderEffect(shader, "inputShader"))
+        }
+    }
+    applyEffect()
+    addOnLayoutChangeListener { _, l, t, r, b, _, _, _, _ ->
+        val w = r - l
+        val h = b - t
+        if (w > 0 && h > 0) {
+            shader.setFloatUniform("_resolution", w.toFloat(), h.toFloat())
+            applyEffect()
+        }
+    }
+}
+
 /** ColorOS 17 InCallUI atmospheric background: exact ob.c AGSL VFX on Android 13+, gradient fallback below. */
 fun Context.couiIncallBackground(ringing: Boolean = false, ended: Boolean = false): Drawable {
-    val glow = when {
-        ended -> col(R.color.incall_glow_ended)
-        ringing -> col(R.color.incall_glow_ringing)
-        else -> col(R.color.incall_glow_default)
-    }
     val fallback = GradientDrawable(
         GradientDrawable.Orientation.TOP_BOTTOM,
-        intArrayOf(glow, col(R.color.incall_bg), col(R.color.incall_bg)),
+        intArrayOf(col(R.color.incall_fallback_top), col(R.color.incall_fallback_bottom)),
     )
     return when {
         ended -> CouiIncallVfxDrawable(
@@ -937,9 +988,10 @@ fun Context.couiIncallAction(
         isFocusable = true
         if (checked != null) isSelected = checked
         setOnClickListener {
-            performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+            if (checked != null) CouiHaptics.toggle(this, !isSelected)
             onClick()
         }
+        if (solidColorId == R.color.call_green) CouiMotion.attachIrisPress(this, 0.92f)
     }
     return LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
@@ -967,13 +1019,13 @@ fun Context.couiIncallAction(
 fun android.app.Activity.couiPopupMenu(anchor: View, items: List<Pair<String, () -> Unit>>) {
     if (items.isEmpty()) return
     val dark = isNightMode()
-    val radiusDp = 12
-    val radiusPx = dp(radiusDp).toFloat()
-    val widthPx = dp(216)
-    val rowH = dp(48)
-    val padV = dp(8)
-    val totalH = items.size * rowH + padV * 2
-    val material = GlassMaterials.popup(dark)
+    val density = resources.displayMetrics.density
+    val radiusPx = dp(28).toFloat()
+    val screenMargin = dp(16)
+    val anchorGap = dp(8)
+    val material = GlassMaterials.popup(this, dark)
+    val renderEffect = material.buildRenderEffect(density)
+    val fallbackTint = col(if (dark) R.color.popup_bg_dark else R.color.popup_bg_light)
 
     val card = FrameLayout(this).apply {
         elevation = dp(18).toFloat()
@@ -986,81 +1038,105 @@ fun android.app.Activity.couiPopupMenu(anchor: View, items: List<Pair<String, ()
     }
     val blurView = ImageView(this).apply {
         scaleType = ImageView.ScaleType.FIT_XY
-        // coui_popup_window_background: solid ?couiColorBackgroundTop (#ffffff/#333333).
-        setBackgroundColor(if (dark) context.getColor(R.color.popup_bg_dark) else context.getColor(R.color.popup_bg_light))
-        material.buildRenderEffect(resources.displayMetrics.density, snapshotScale = 0.35f)?.let { setRenderEffect(it) }
+        setBackgroundColor(fallbackTint)
     }
     val listCol = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
-        setPadding(0, padV, 0, padV)
+    }
+    val rows = items.map { (title, _) ->
+        TextView(this).apply {
+            text = title
+            textSize = 15f
+            setTypeface(typeface, Typeface.NORMAL)
+            setTextColor(col(R.color.text))
+            gravity = Gravity.CENTER_VERTICAL or Gravity.START
+            textAlignment = View.TEXT_ALIGNMENT_VIEW_START
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+            val pressPill = GradientDrawable().apply {
+                cornerRadius = dp(20).toFloat()
+                setColor(col(R.color.press_overlay))
+            }
+            val insetV = (1.5f * density).toInt()
+            background = android.graphics.drawable.StateListDrawable().apply {
+                addState(
+                    intArrayOf(android.R.attr.state_pressed),
+                    android.graphics.drawable.InsetDrawable(pressPill, dp(8), insetV, dp(8), insetV),
+                )
+                addState(intArrayOf(), android.graphics.drawable.ColorDrawable(Color.TRANSPARENT))
+            }
+            minHeight = dp(40)
+            minimumHeight = dp(40)
+            setPadding(dp(20), dp(8), dp(20), dp(8))
+            isClickable = true
+            isFocusable = true
+        }
+    }
+    rows.forEach { listCol.addView(it, LinearLayout.LayoutParams(-2, -2)) }
+    val unspecified = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+    listCol.measure(unspecified, unspecified)
+    val widthPx = listCol.measuredWidth.coerceIn(dp(196), dp(256))
+    val totalH = listCol.measuredHeight.coerceAtMost(resources.displayMetrics.heightPixels / 2)
+    rows.forEach { it.layoutParams = LinearLayout.LayoutParams(-1, -2) }
+
+    val scroll = android.widget.ScrollView(this).apply {
+        isFillViewport = true
         background = CouiRimDrawable(
             rimColor = context.getColor(R.color.mask_white),
             cornerRadiiPx = uniformRadii(radiusPx),
-            fillColor = if (dark) 0x99262626.toInt() else 0xBFEEEEEE.toInt(),
+            fillColor = Color.TRANSPARENT,
             topStrength = if (dark) 0.14f else 0.30f,
             bottomStrength = if (dark) 0.18f else 0.32f,
             rimReachPx = dp(14).toFloat(),
             layerStepPx = dp(1).toFloat(),
-            hairlineStrokePx = resources.displayMetrics.density * 0.7f,
+            hairlineStrokePx = density * 0.7f,
             hairlineColors = if (dark) intArrayOf(0x32FFFFFF, 0x10FFFFFF, 0x10FFFFFF, 0x26FFFFFF)
                 else intArrayOf(0x70FFFFFF, 0x18000000, 0x18000000, 0x28000000),
         )
+        addView(listCol, FrameLayout.LayoutParams(-1, -2))
     }
+    card.addView(blurView, FrameLayout.LayoutParams(-1, -1))
+    card.addView(scroll, FrameLayout.LayoutParams(-1, -1))
+
     val popup = android.widget.PopupWindow(card, widthPx, totalH, true).apply {
         isOutsideTouchable = true
         isFocusable = true
         setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT))
         elevation = dp(18).toFloat()
     }
-    for ((title, action) in items) {
-        listCol.addView(TextView(this).apply {
-            text = title
-            textSize = 16f
-            setTextColor(col(R.color.text))
-            gravity = Gravity.CENTER_VERTICAL or Gravity.START
-            textAlignment = View.TEXT_ALIGNMENT_VIEW_START
-            setPadding(dp(20), 0, dp(20), 0)
-            maxLines = 1
-            ellipsize = android.text.TextUtils.TruncateAt.END
-            background = RippleDrawable(
-                rippleColor(R.color.text),
-                null,
-                android.graphics.drawable.ColorDrawable(context.getColor(R.color.mask_white)),
-            )
-            isClickable = true
-            isFocusable = true
-            setOnClickListener {
-                popup.dismiss()
-                action()
-            }
-        }, LinearLayout.LayoutParams(-1, rowH))
+    rows.forEachIndexed { index, row ->
+        row.setOnClickListener {
+            popup.dismiss()
+            items[index].second()
+        }
     }
-    card.addView(blurView, FrameLayout.LayoutParams(-1, -1))
-    card.addView(listCol, FrameLayout.LayoutParams(-1, -1))
-    OplusGlass.applyEdge(card, edgeType = 1, edgeWidthDp = 1.4f, edgeAlpha = 0.14f)
 
     // Snapshot the live screen content directly behind the popup rectangle before displaying.
     val decor = window?.decorView
     if (decor != null && decor.width > 0 && decor.height > 0) {
         val loc = IntArray(2)
         anchor.getLocationInWindow(loc)
-        val popLeft = (loc[0] + anchor.width - widthPx).coerceIn(dp(8), (decor.width - widthPx - dp(8)).coerceAtLeast(dp(8)))
-        val popTop = (loc[1] + anchor.height + dp(6)).coerceIn(dp(8), (decor.height - totalH - dp(8)).coerceAtLeast(dp(8)))
-        val scale = 0.35f
-        val bw = (widthPx * scale).toInt().coerceAtLeast(1)
-        val bh = (totalH * scale).toInt().coerceAtLeast(1)
-        runCatching {
-            val bmp = android.graphics.Bitmap.createBitmap(bw, bh, android.graphics.Bitmap.Config.ARGB_8888)
-            val c = Canvas(bmp)
-            c.drawColor(col(R.color.background))
-            c.scale(scale, scale)
-            c.translate(-popLeft.toFloat(), -popTop.toFloat())
-            decor.draw(c)
-            blurView.setImageBitmap(bmp)
+        val popLeft = (loc[0] + anchor.width - widthPx).coerceIn(screenMargin, (decor.width - widthPx - screenMargin).coerceAtLeast(screenMargin))
+        val popTop = (loc[1] + anchor.height + anchorGap).coerceIn(screenMargin, (decor.height - totalH - screenMargin).coerceAtLeast(screenMargin))
+        if (renderEffect != null) {
+            val scale = 0.35f
+            val bw = (widthPx * scale).toInt().coerceAtLeast(1)
+            val bh = (totalH * scale).toInt().coerceAtLeast(1)
+            runCatching {
+                val bmp = android.graphics.Bitmap.createBitmap(bw, bh, android.graphics.Bitmap.Config.ARGB_8888)
+                val c = Canvas(bmp)
+                c.drawColor(col(R.color.background))
+                c.scale(scale, scale)
+                c.translate(-popLeft.toFloat(), -popTop.toFloat())
+                decor.draw(c)
+                blurView.setRenderEffect(renderEffect)
+                blurView.setBackgroundColor(Color.TRANSPARENT)
+                blurView.setImageBitmap(bmp)
+            }
         }
         popup.showAtLocation(decor, Gravity.TOP or Gravity.START, popLeft, popTop)
     } else {
-        popup.showAsDropDown(anchor, anchor.width - widthPx, dp(6))
+        popup.showAsDropDown(anchor, anchor.width - widthPx, anchorGap)
     }
 }
 

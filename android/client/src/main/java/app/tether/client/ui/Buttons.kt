@@ -20,7 +20,7 @@ import app.tether.client.R
  * The client's buttons. They are drawn here and do not use the platform `Button` style, which brings its own minimum
  * width, shadow and capitals. Every button:
  *  - ripples when pressed (bounded to its shape), and looks disabled when disabled,
- *  - is at least 48dp tall (Android's touch target) and wraps its text, so large font sizes and Persian never clip,
+ *  - is at least 50dp tall for pill actions (48dp for text actions) and wraps its text, so large font sizes and Persian never clip,
  *  - says "button" (and its label, or a description for icon-only ones) to TalkBack.
  * Colours come from the palette only (colors.xml); pressed and selected tints are palette colours with alpha.
  */
@@ -66,23 +66,34 @@ fun Context.icon(iconId: Int, colorId: Int, sizeDp: Int = 24): Drawable =
  */
 fun Context.button(t: CharSequence, look: Look = Look.FILLED, colorId: Int = R.color.accent, iconId: Int? = null,
                    onClick: () -> Unit) = ButtonView(this).apply {
-    text = t; textSize = 15f; isAllCaps = false; gravity = Gravity.CENTER
-    setTypeface(typeface, android.graphics.Typeface.BOLD)
+    val pill = look != Look.TEXT
+    val heightDp = if (pill) 50 else 48
+    val horizontalPaddingDp = if (pill) 28 else 12
+    val verticalPaddingDp = if (pill) 12 else 8
+    val iconSizeDp = if (pill) 22 else 18
+    val cornerRadius = if (pill) 100f else 21.5f
+    text = t; textSize = if (pill) 17f else 15f; isAllCaps = false; gravity = Gravity.CENTER
+    if (pill) {
+        typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
+    } else {
+        setTypeface(typeface, android.graphics.Typeface.BOLD)
+    }
     maxLines = 2; ellipsize = TextUtils.TruncateAt.END
     val fg = if (look == Look.FILLED) R.color.on_accent else colorId
     setTextColor(col(fg))
     background = when (look) {
-        Look.FILLED -> pressable(col(colorId), R.color.on_accent, radiusDp = 21.5f)
-        Look.TONAL -> pressable(ColorStateList.valueOf(col(colorId)).withAlpha(0x2E).defaultColor, colorId, radiusDp = 21.5f)
-        Look.OUTLINED -> pressable(null, colorId, radiusDp = 21.5f, stroke = col(colorId))
-        Look.TEXT -> pressable(null, colorId, radiusDp = 21.5f)
+        Look.FILLED -> pressable(col(colorId), R.color.on_accent, radiusDp = cornerRadius)
+        Look.TONAL -> pressable(ColorStateList.valueOf(col(colorId)).withAlpha(0x2E).defaultColor, colorId, radiusDp = cornerRadius)
+        Look.OUTLINED -> pressable(null, colorId, radiusDp = cornerRadius, stroke = col(colorId))
+        Look.TEXT -> pressable(null, colorId, radiusDp = cornerRadius)
     }
-    iconId?.let { setCompoundDrawablesRelative(icon(it, fg, 18), null, null, null); compoundDrawablePadding = dp(8) }
-    minHeight = dp(48); minimumHeight = dp(48)
-    setPadding(dp(if (look == Look.TEXT) 12 else 20), dp(8), dp(if (look == Look.TEXT) 12 else 20), dp(8))
+    iconId?.let { setCompoundDrawablesRelative(icon(it, fg, iconSizeDp), null, null, null); compoundDrawablePadding = dp(8) }
+    minHeight = dp(heightDp); minimumHeight = dp(heightDp)
+    setPadding(dp(horizontalPaddingDp), dp(verticalPaddingDp), dp(horizontalPaddingDp), dp(verticalPaddingDp))
     layoutParams = LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(6); marginEnd = dp(8) }
     isClickable = true; isFocusable = true
     setOnClickListener { onClick() }
+    if (pill) CouiMotion.attachIrisPress(this)
 }
 
 /** The older call shape used across the screens: filled, or outlined when [secondary]. */
@@ -90,10 +101,10 @@ fun Context.pill(t: String, secondary: Boolean = false, colorId: Int = R.color.a
     button(t, if (secondary) Look.OUTLINED else Look.FILLED, colorId, onClick = onClick)
 
 /**
- * An icon-only button: a 48dp round touch target with a borderless ripple. [description] is read by TalkBack and shown
+ * An icon-only button: a 40dp round touch target with a borderless ripple. [description] is read by TalkBack and shown
  * as a tooltip on a long press (unless [onLong] takes the long press).
  */
-fun Context.iconButton(iconId: Int, description: String, colorId: Int = R.color.text, sizeDp: Int = 48,
+fun Context.iconButton(iconId: Int, description: String, colorId: Int = R.color.text, sizeDp: Int = 40,
                        onLong: (() -> Unit)? = null, onClick: () -> Unit) = ButtonFrame(this).apply {
     contentDescription = description
     background = RippleDrawable(rippleColor(colorId), null, null)   // no mask: a round ripple, borderless
@@ -102,6 +113,7 @@ fun Context.iconButton(iconId: Int, description: String, colorId: Int = R.color.
     layoutParams = LinearLayout.LayoutParams(dp(sizeDp), dp(sizeDp))
     isClickable = true; isFocusable = true
     setOnClickListener { onClick() }
+    CouiMotion.attachIrisPress(this)
     if (onLong != null) setOnLongClickListener { performHapticFeedback(HapticFeedbackConstants.LONG_PRESS); onLong(); true }
     else tooltipText = description
 }
@@ -130,7 +142,7 @@ fun Context.roundAction(iconId: Int, text: String, colorId: Int = R.color.accent
                 }
             }
         }
-        setOnClickListener { performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY); onClick() }
+        setOnClickListener { onClick() }
     }
     return LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
@@ -177,19 +189,23 @@ fun Context.dialKey(digit: String, letters: String?, sizeDp: Int = 76, onLong: (
     }, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
     contentDescription = if (letters.isNullOrEmpty()) digit else "$digit, $letters"
     isClickable = true; isFocusable = true
-    setOnClickListener { performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP); onClick() }
+    setOnClickListener { onClick() }
     if (onLong != null) setOnLongClickListener { performHapticFeedback(HapticFeedbackConstants.LONG_PRESS); onLong(); true }
 }
 
 /**
- * One tab of the bottom bar: the icon in a pill that lights up when selected, the label underneath, and a count badge
+ * One tab of the bottom bar: the icon and label use the selected tint, with a count badge
  * (missed calls, unread texts) on the icon. TalkBack reads "Messages, 3 new, tab, selected".
  */
 class TabView(ctx: Context, iconId: Int, private val name: String, onClick: () -> Unit) : LinearLayout(ctx) {
     private val pill = FrameLayout(ctx)
     private val iconView = ImageView(ctx)
-    private val text = ctx.label(name, R.color.muted, 12f)
-    private val badge = ctx.label("", R.color.on_accent, 10f, bold = true)
+    private val text = ctx.label(name, R.color.nav_unselected_tint, 10f).apply {
+        typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
+    }
+    private val badge = ctx.label("", R.color.on_accent, 11f).apply {
+        typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
+    }
     private val iconRes = iconId
     private var selectedNow = false
 
@@ -199,7 +215,8 @@ class TabView(ctx: Context, iconId: Int, private val name: String, onClick: () -
         background = RippleDrawable(ctx.rippleColor(R.color.text), null, null)
         pill.addView(iconView, FrameLayout.LayoutParams(ctx.dp(24), ctx.dp(24), Gravity.CENTER))
         badge.apply {
-            gravity = Gravity.CENTER; textAlignment = View.TEXT_ALIGNMENT_CENTER; setPadding(ctx.dp(4), 0, ctx.dp(4), 0); minWidth = ctx.dp(16)
+            gravity = Gravity.CENTER; textAlignment = View.TEXT_ALIGNMENT_CENTER
+            setPadding(0, 0, 0, 0); minWidth = ctx.dp(16); minHeight = ctx.dp(16)
             background = GradientDrawable().apply { cornerRadius = ctx.dp(8).toFloat(); setColor(ctx.col(R.color.bad)) }
         }
         pill.addView(badge, FrameLayout.LayoutParams(-2, ctx.dp(16), Gravity.TOP or Gravity.END).apply { topMargin = ctx.dp(0); marginEnd = ctx.dp(10) })
@@ -208,21 +225,22 @@ class TabView(ctx: Context, iconId: Int, private val name: String, onClick: () -
         addView(text, LayoutParams(-2, -2).apply { topMargin = ctx.dp(2) })
         isClickable = true; isFocusable = true
         setOnClickListener { onClick() }
+        CouiMotion.attachIrisPress(this)
         update(false, 0)
     }
 
     fun update(selected: Boolean, badge: Int, @Suppress("UNUSED_PARAMETER") activeColorId: Int = R.color.text) {
         selectedNow = selected
-        // Exact ColorOS 17 floating nav capsule: crisp white active icon & text, subtle translucent pill.
-        val c = if (selected) R.color.text else R.color.muted
+        val c = if (selected) R.color.nav_selected_tint else R.color.nav_unselected_tint
         iconView.setImageDrawable(context.icon(iconRes, c))
         text.setTextColor(context.col(c))
-        text.setTypeface(null, if (selected) android.graphics.Typeface.BOLD else android.graphics.Typeface.NORMAL)
-        pill.background = if (selected) GradientDrawable().apply {
-            cornerRadius = context.dp(15).toFloat(); setColor(context.col(R.color.nav_active_pill))
-        } else null
+        text.typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
+        pill.background = null
+        val badgeText = if (badge > 99) "99+" else badge.toString()
         this.badge.visibility = if (badge > 0) View.VISIBLE else View.GONE
-        this.badge.text = if (badge > 99) "99+" else badge.toString()
+        this.badge.text = badgeText
+        val horizontalPadding = if (badgeText.length > 1) 5 else 0
+        this.badge.setPadding(context.dp(horizontalPadding), 0, context.dp(horizontalPadding), 0)
         contentDescription = if (badge > 0) context.getString(R.string.tab_badge, name, badge) else name
     }
 
@@ -233,11 +251,12 @@ class TabView(ctx: Context, iconId: Int, private val name: String, onClick: () -
 }
 
 /** A filled round icon button (send): [colorId] circle, dark icon. */
-fun Context.fab(iconId: Int, description: String, colorId: Int = R.color.accent, sizeDp: Int = 48, onClick: () -> Unit) = ButtonFrame(this).apply {
+fun Context.fab(iconId: Int, description: String, colorId: Int = R.color.accent, sizeDp: Int = 56, onClick: () -> Unit) = ButtonFrame(this).apply {
     background = pressable(col(colorId), R.color.on_accent, oval = true)
-    addView(ImageView(context).apply { setImageDrawable(icon(iconId, R.color.on_accent, 22)) }, FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER))
+    addView(ImageView(context).apply { setImageDrawable(icon(iconId, R.color.on_accent, 26)) }, FrameLayout.LayoutParams(dp(26), dp(26), Gravity.CENTER))
     contentDescription = description; tooltipText = description
     layoutParams = LinearLayout.LayoutParams(dp(sizeDp), dp(sizeDp))
     isClickable = true; isFocusable = true
-    setOnClickListener { onClick() }
+    setOnClickListener { CouiHaptics.confirm(this); onClick() }
+    CouiMotion.attachIrisPress(this)
 }

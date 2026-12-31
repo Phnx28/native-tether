@@ -4,7 +4,7 @@
     <color name="accent">#00BD13</color>
     <color name="accent_blue">#0080FF</color>
     <color name="on_accent">#FFFFFF</color>
-    <color name="background">#F5F6F7</color>
+    <color name="background">#FFF0F1F2</color>
     <color name="surface">#FFFFFF</color>
     <color name="surface_raised">#E6E7E9</color>
     <color name="surface_with_card">#FAFAFA</color>
@@ -13,7 +13,7 @@
     <color name="container8">#14000000</color>
     <color name="label_tertiary">#42000000</color>
     <color name="dialog_scrim">#61000000</color>
-    <color name="nav_bg">#F5F6F7</color>
+    <color name="nav_bg">#FFF0F1F2</color>
     <color name="nav_active_pill">#14000000</color>
     <color name="action">#00BD13</color>
     <color name="pill_bg">#0F000000</color>
@@ -65,5 +65,15 @@
     <color name="avatar_rose">#FFC47B9A</color>
     <color name="popup_bg_dark">#FF333333</color>
     <color name="popup_bg_light">#FFFFFFFF</color>
+    <color name="press_overlay">#1F000000</color>
+    <color name="chip_unselected_bg">#14000000</color>
+    <color name="nav_selected_tint">#E6000000</color>
+    <color name="nav_unselected_tint">#B8000000</color>
+    <color name="incall_fallback_top">#FF01353C</color>
+    <color name="incall_fallback_bottom">#FF010B0C</color>
+    <color name="end_call_glow">#99EB3B2F</color>
+    <color name="shadow_soft">#38000000</color>
+    <color name="popup_glass_l1">#99CDCDCD</color>
+    <color name="popup_glass_l2">#BFEEEEEE</color>
     <bool name="light_bars">true</bool>
 </resources>

@@ -21,7 +21,7 @@ data class CouiHeaderAction(val icon: Int, val description: String, val onClick:
 
 /**
  * The Messages list-item selector: an 8dp horizontal inset, 12dp corners, transparent at rest,
- * and the observed container8 tint for pressed/selected states (style.md §17.5).
+ * and the Iris press overlay for pressed rows, with container8 retained for selected rows.
  */
 fun Context.couiListItemBackground(): Drawable {
     fun state(color: Int): Drawable {
@@ -32,7 +32,7 @@ fun Context.couiListItemBackground(): Drawable {
         return InsetDrawable(shape, dp(Coui.CONV_ROW_INSET), 0, dp(Coui.CONV_ROW_INSET), 0)
     }
     return StateListDrawable().apply {
-        addState(intArrayOf(android.R.attr.state_pressed), state(col(R.color.container8)))
+        addState(intArrayOf(android.R.attr.state_pressed), state(col(R.color.press_overlay)))
         addState(intArrayOf(android.R.attr.state_selected), state(col(R.color.container8)))
         addState(intArrayOf(), state(Color.TRANSPARENT))
     }
@@ -123,32 +123,41 @@ fun Context.couiSectionLabel(text: CharSequence): TextView = label(text, R.color
     setPadding(dp(4), dp(20), dp(4), dp(8))
 }
 
-/** A 64dp preference row with a 40dp icon tile, 16sp title, and 14sp summary. */
-fun Context.couiPreferenceRow(
-    iconId: Int?,
+/**
+ * An Iris list row with optional leading content, summary, value, trailing content, and chevron.
+ * The row keeps the platform View click and accessibility behavior used by the client.
+ */
+fun Context.couiListItem(
     title: CharSequence,
     subtitle: CharSequence? = null,
-    end: View? = null,
+    leading: View? = null,
+    value: CharSequence? = null,
+    trailing: View? = null,
     showChevron: Boolean = false,
     onClick: (() -> Unit)? = null,
 ): LinearLayout = LinearLayout(this).apply {
     orientation = LinearLayout.HORIZONTAL
     isBaselineAligned = false
     gravity = Gravity.CENTER_VERTICAL
-    minimumHeight = dp(64)
-    setPadding(dp(16), dp(12), dp(16), dp(12))
+    minimumHeight = dp(54)
+    setPadding(
+        dp(16),
+        dp(if (subtitle != null) 9 else 10),
+        dp(16),
+        dp(if (subtitle != null) 11 else 10),
+    )
     if (onClick != null) {
-        background = RippleDrawable(
-            rippleColor(R.color.text),
-            null,
-            GradientDrawable().apply { cornerRadius = dp(12).toFloat(); setColor(col(R.color.mask_white)) },
-        )
+        background = couiListItemBackground()
         isClickable = true
         isFocusable = true
         setOnClickListener { onClick() }
     }
-    if (iconId != null) {
-        addView(FrameLayoutWithIcon(context, iconId), LinearLayout.LayoutParams(dp(40), dp(40)).apply { marginEnd = dp(14) })
+    if (leading != null) {
+        val previous = leading.layoutParams
+        addView(leading, LinearLayout.LayoutParams(
+            previous?.width ?: -2,
+            previous?.height ?: -2,
+        ).apply { marginEnd = dp(16) })
     }
     addView(LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
@@ -156,30 +165,81 @@ fun Context.couiPreferenceRow(
             typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
             maxLines = 1
             ellipsize = android.text.TextUtils.TruncateAt.END
-            setPadding(0, 0, 0, dp(2))
+            setPadding(0, 0, 0, 0)
         })
-        if (subtitle != null) addView(label(subtitle, R.color.muted, 14f).apply {
-            maxLines = 2
+        if (subtitle != null) addView(label(subtitle, R.color.muted, Coui.CONV_SECONDARY_TEXT_SP).apply {
+            maxLines = 3
             ellipsize = android.text.TextUtils.TruncateAt.END
             setLineSpacing(0f, 1.15f)
             setPadding(0, 0, 0, 0)
         })
     }, LinearLayout.LayoutParams(0, -2, 1f))
-    if (end != null) addView(end, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(8) })
-    if (showChevron) addView(ImageView(context).apply {
-        setImageDrawable(icon(R.drawable.ic_link_chevron, R.color.muted, 20))
-        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-    }, LinearLayout.LayoutParams(dp(20), dp(20)).apply { marginStart = dp(8) })
+    if (value != null) {
+        addView(label(value, R.color.muted, Coui.CONV_SECONDARY_TEXT_SP).apply {
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+            setPadding(0, 0, 0, 0)
+        }, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(12) })
+    }
+    if (trailing != null) {
+        addView(trailing, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(16) })
+    }
+    if (showChevron) {
+        addView(ImageView(context).apply {
+            setImageDrawable(context.icon(R.drawable.ic_link_chevron, R.color.muted, 24).apply {
+                setBounds(0, 0, context.dp(14), context.dp(24))
+            })
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }, LinearLayout.LayoutParams(dp(14), dp(24)).apply { marginStart = dp(16) })
+    }
 }
 
-/** Small circular icon tile used by [couiPreferenceRow]. */
-private class FrameLayoutWithIcon(context: Context, iconId: Int) : android.widget.FrameLayout(context) {
+/** A free-standing 24dp list icon. */
+fun Context.couiListIcon(iconId: Int, colorId: Int = R.color.accent): ImageView =
+    ImageView(this).apply {
+        setImageDrawable(icon(iconId, colorId, 24))
+        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        layoutParams = LinearLayout.LayoutParams(dp(24), dp(24))
+    }
+
+/** A 36dp list icon tile with a 10dp radius and a 22dp glyph. */
+fun Context.couiListIconTile(iconId: Int, colorId: Int = R.color.accent): android.widget.FrameLayout =
+    FrameLayoutWithIcon(this, iconId, sizeDp = 36, glyphDp = 22, radiusDp = 10, oval = false, tintId = colorId)
+
+/** The original preference-row call shape, retained for existing screens. */
+fun Context.couiPreferenceRow(
+    iconId: Int?,
+    title: CharSequence,
+    subtitle: CharSequence? = null,
+    end: View? = null,
+    showChevron: Boolean = false,
+    onClick: (() -> Unit)? = null,
+): LinearLayout = couiListItem(
+    title = title,
+    subtitle = subtitle,
+    leading = iconId?.let { couiListIconTile(it) },
+    trailing = end,
+    showChevron = showChevron,
+    onClick = onClick,
+)
+
+/** Small icon tile used by list rows and the empty state. */
+private class FrameLayoutWithIcon(
+    context: Context,
+    iconId: Int,
+    sizeDp: Int = 40,
+    glyphDp: Int = 20,
+    radiusDp: Int = sizeDp / 2,
+    oval: Boolean = true,
+    tintId: Int = R.color.accent,
+) : android.widget.FrameLayout(context) {
     init {
-        background = context.couiGlassPillDrawable(20, oval = true)
+        background = context.couiGlassPillDrawable(radiusDp, oval = oval)
+        layoutParams = LinearLayout.LayoutParams(context.dp(sizeDp), context.dp(sizeDp))
         addView(ImageView(context).apply {
-            setImageDrawable(context.icon(iconId, R.color.accent, 20))
+            setImageDrawable(context.icon(iconId, tintId, glyphDp))
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-        }, LayoutParams(context.dp(20), context.dp(20), Gravity.CENTER))
+        }, LayoutParams(context.dp(glyphDp), context.dp(glyphDp), Gravity.CENTER))
     }
 }
 
