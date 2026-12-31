@@ -315,8 +315,11 @@ class ThreadActivity : Activity() {
         // The corner on the sender's side is tighter where the next bubble of the run follows (as phones draw runs).
         val tail = if (item.showTime) r else s
         val radii = if (mine) floatArrayOf(r, r, r, r, tail, tail, r, r) else floatArrayOf(r, r, r, r, r, r, tail, tail)
-        val body = label(m.body, BubbleColors.text(mine), 16f).apply {
-            setPadding(dp(16), dp(10), dp(16), dp(12))
+        val body = SnapBubbleTextView(this, dp(Coui.BUBBLE_SNAP_DP)).apply {
+            textSize = 16f
+            setTextColor(col(BubbleColors.text(mine)))
+            textAlignment = View.TEXT_ALIGNMENT_VIEW_START
+            setPadding(dp(Coui.BUBBLE_PAD_H_DP), dp(Coui.BUBBLE_PAD_V_DP), dp(Coui.BUBBLE_PAD_H_DP), dp(Coui.BUBBLE_PAD_V_DP))
             background = GradientDrawable().apply {
                 cornerRadii = radii
                 setColor(col(if (mine) R.color.bubble_out else R.color.bubble_in))
@@ -540,4 +543,26 @@ internal object BubbleColors {
     fun text(mine: Boolean) = if (mine) R.color.on_accent else R.color.text
     /** Links take the text colour on our accent bubbles (the accent there would hide them), the accent on theirs. */
     fun link(mine: Boolean) = if (mine) text(true) else R.color.accent
+}
+
+/** Exact Messages bubble width snapping formula (style.md §8.5 / §12.5, conversation_bubble_width_snap=10dp). */
+internal fun snapBubbleWidth(contentWidth: Int, available: Int, snapPx: Int): Int {
+    if (available <= 0) return contentWidth.coerceAtLeast(0)
+    if (snapPx <= 0) return contentWidth.coerceIn(0, available)
+    val rounded = ((contentWidth.coerceAtLeast(0) + snapPx - 1) / snapPx) * snapPx
+    return minOf(available, rounded)
+}
+
+/** TextView implementing ColorOS 17 Messages' 10dp bubble content-width snap (MessageBubbleBackground.onMeasure). */
+private class SnapBubbleTextView(context: android.content.Context, private val snapPx: Int) : android.widget.TextView(context) {
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        if (View.MeasureSpec.getMode(widthMeasureSpec) != View.MeasureSpec.AT_MOST) return
+        val padH = paddingLeft + paddingRight
+        val available = View.MeasureSpec.getSize(widthMeasureSpec) - padH
+        val target = snapBubbleWidth(measuredWidth - padH, available, snapPx) + padH
+        if (target != measuredWidth && target <= View.MeasureSpec.getSize(widthMeasureSpec)) {
+            super.onMeasure(View.MeasureSpec.makeMeasureSpec(target, View.MeasureSpec.EXACTLY), heightMeasureSpec)
+        }
+    }
 }

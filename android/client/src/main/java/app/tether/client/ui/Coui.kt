@@ -52,7 +52,36 @@ internal object Coui {
     const val CALL_AVATAR_SIZE = 90
     const val CALL_LOG_HEIGHT = 72
     const val CONTACT_ROW_HEIGHT = 62
-    const val CONV_ROW_HEIGHT = 76
+    const val CONV_ROW_HEIGHT = 80
+    const val BUBBLE_SNAP_DP = 10
+    const val BUBBLE_PAD_V_DP = 12
+    const val BUBBLE_PAD_H_DP = 16
+    const val ANIM_SHEET_MS = 150L
+    const val ANIM_DIALOG_ENTER_MS = 250L
+    const val ANIM_DIALOG_EXIT_MS = 150L
+    /** Exact ColorOS 17 Phone/Telecom cubic bezier easing curve (style.md §9.1). */
+    val EASE_PATH: android.view.animation.PathInterpolator by lazy {
+        android.view.animation.PathInterpolator(0.3f, 0f, 0.1f, 1f)
+    }
+}
+
+/** Exact AppBarBlurParams defaults observed in Messages, Manager, and Contacts (style.md §7.2–7.3). */
+internal data class CouiBlurParams(
+    val startBlurRadius: Float = 30f,
+    val endBlurRadius: Float = 0f,
+    val gradientBlurSpeed: Float = 3f,
+    val normalBlurRadiusPx: Float = 50f,
+    val normalBackgroundAlphaFraction: Float = 0.8f,
+    val normalDarkAlpha: Float = 0.6f,
+) {
+    /** Exact fraction-to-alpha calculation from Messages/Manager AppBarBlurHelper (style.md §7.3). */
+    fun normalAlpha(dark: Boolean): Int {
+        val f = (if (dark) normalDarkAlpha else normalBackgroundAlphaFraction).coerceIn(0f, 1f)
+        return (255f * f).toInt().coerceIn(0, 255)
+    }
+
+    /** Exact gradient blur scaling factor from Messages/Contacts (style.md §7.4). */
+    fun blurFactor(fraction: Float): Float = 1f - fraction.coerceIn(0f, 1f)
 }
 
 /**
@@ -689,20 +718,153 @@ fun Context.couiAzBubble(): TextView = TextView(this).apply {
     importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
 }
 
-/** ColorOS 17 InCallUI atmospheric background: pure OLED ground with a subtle tinted radial glow. */
-fun Context.couiIncallBackground(ringing: Boolean = false, ended: Boolean = false): GradientDrawable {
+/**
+ * ColorOS 17 InCallUI ambient VFX shader ported from com.android.incallui ob.c.<init>
+ * (VFXIncomingCall v1.3.2, style.md §2.4): dual top-center circular glow layers, five-stop
+ * tone curve, vertical gradient, and Jimenez 2014 interleaved gradient noise dither.
+ */
+private class CouiIncallVfxDrawable(
+    private val circleColor: FloatArray,
+    private val topColor: FloatArray,
+    private val bottomColor: FloatArray,
+    private val fallback: Drawable,
+) : Drawable() {
+    private val shader = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        runCatching {
+            android.graphics.RuntimeShader(INCALL_VFX_AGSL).apply {
+                setFloatUniform("_backgroundTopColor", topColor)
+                setFloatUniform("_backgroundBottomColor", bottomColor)
+                setFloatUniform("_circleColor", circleColor)
+                setFloatUniform("_circleRadius", 1.0f, 0.35f, 1.0f)
+                setFloatUniform("_opacity", 0.21f, 0.0f, 1.0f, 1.0f)
+                setFloatUniform("_dither", 0.5f, 255.0f)
+                setFloatUniform("_resolution", 1080f, 1920f)
+            }
+        }.getOrNull()
+    } else null
+
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && shader != null) {
+            this.shader = shader
+        }
+    }
+
+    override fun onBoundsChange(bounds: android.graphics.Rect) {
+        super.onBoundsChange(bounds)
+        fallback.bounds = bounds
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && shader != null && bounds.width() > 0 && bounds.height() > 0) {
+            shader.setFloatUniform("_resolution", bounds.width().toFloat(), bounds.height().toFloat())
+        }
+    }
+
+    override fun draw(canvas: Canvas) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && shader != null) {
+            canvas.drawRect(bounds, paint)
+        } else {
+            fallback.draw(canvas)
+        }
+    }
+
+    override fun setAlpha(alpha: Int) { paint.alpha = alpha; fallback.alpha = alpha }
+    override fun setColorFilter(colorFilter: ColorFilter?) { paint.colorFilter = colorFilter; fallback.colorFilter = colorFilter }
+
+    @Deprecated("Deprecated in Drawable")
+    override fun getOpacity(): Int = PixelFormat.OPAQUE
+
+    companion object {
+        private val INCALL_VFX_AGSL = """
+            uniform vec2 _resolution;
+            uniform vec2 _dither;
+            uniform vec4 _opacity;
+            uniform vec3 _circleColor;
+            uniform vec3 _circleRadius;
+            uniform vec4 _backgroundTopColor;
+            uniform vec4 _backgroundBottomColor;
+
+            float fiveGradient(float x, float c0, float c1, float c2, float c3, float c4, float k0, float k1, float k2, float k3, float k4) {
+                float g0 = smoothstep(k0, k1, x);
+                float g1 = smoothstep(k1, k2, x);
+                float g2 = smoothstep(k2, k3, x);
+                float g3 = smoothstep(k3, k4, x);
+                float o0 = mix(c0, c1, g0);
+                float o1 = mix(c1, c2, g1);
+                float o2 = mix(c2, c3, g2);
+                float o3 = mix(c3, c4, g3);
+                float s0 = step(x, k1);
+                float s1 = step(x, k2);
+                float s2 = step(x, k3);
+                return o0 * s0 + o1 * (s1 - s0) + o2 * (s2 - s1) + o3 * (1.0 - s2);
+            }
+            vec4 circle(vec2 uv, vec2 pos, float rad, vec3 color) {
+                float d = length(pos - uv);
+                float t = clamp(smoothstep(rad * 0.1, rad, d), 0.0, 1.0);
+                return vec4(color, 1.0 - t);
+            }
+            float interleavedGradientNoise(highp vec2 w) {
+                const vec3 m = vec3(0.06711056, 0.00583715, 52.9829189);
+                return fract(m.z * fract(dot(w, m.xy)));
+            }
+            vec4 Dither_InterleavedGradientNoise(vec2 fragcoord, vec4 rgba, const highp float temporalNoise01) {
+                highp vec2 uv = fragcoord.xy + temporalNoise01;
+                highp float noise = interleavedGradientNoise(uv) - 0.5;
+                return rgba + vec4(noise / _dither.y);
+            }
+            vec4 main(vec2 fragcoord) {
+                vec2 uv = vec2(fragcoord.x, _resolution.y - fragcoord.y);
+                vec2 center = _resolution.xy * vec2(0.5, 0.0);
+                highp float radius1 = _circleRadius.x * _resolution.x * _circleRadius.z;
+                highp float radius2 = _circleRadius.y * _resolution.x * _circleRadius.z;
+                vec4 bg = mix(_backgroundBottomColor, _backgroundTopColor, uv.y / _resolution.y);
+                float tone = fiveGradient(1.0 - uv.y / _resolution.y, 0.55, 0.80, 0.81, 0.80, 0.0, 0.0, 0.11, 0.15, 0.19, 0.54);
+                bg.xyz *= 1.0 - tone * _opacity.z;
+                vec4 circle1 = circle(uv, center, radius1, _circleColor);
+                circle1.w *= _opacity.x * 1.5 * _opacity.w;
+                vec4 circle2 = circle(uv, center, radius2, _circleColor);
+                circle2.w *= _opacity.y * 1.5 * _opacity.w;
+                vec4 col = mix(bg, circle1, circle1.w);
+                col = mix(col, circle2, circle2.w);
+                col = Dither_InterleavedGradientNoise(fragcoord, col, _dither.x);
+                return vec4(col.xyz, 1.0);
+            }
+        """.trimIndent()
+    }
+}
+
+/** ColorOS 17 InCallUI atmospheric background: exact ob.c AGSL VFX on Android 13+, gradient fallback below. */
+fun Context.couiIncallBackground(ringing: Boolean = false, ended: Boolean = false): Drawable {
     val glow = when {
         ended -> Color.argb(0x2E, 0xEB, 0x3B, 0x2F)
         ringing -> Color.argb(0x36, 0x00, 0xBD, 0x13)
-        else -> Color.argb(0x26, 0x1A, 0x8C, 0xFF)
+        else -> Color.argb(0x26, 0x00, 0x97, 0x7B)
     }
-    return GradientDrawable(
+    val fallback = GradientDrawable(
         GradientDrawable.Orientation.TOP_BOTTOM,
         intArrayOf(glow, col(R.color.incall_bg), col(R.color.incall_bg)),
     )
+    return when {
+        ended -> CouiIncallVfxDrawable(
+            circleColor = floatArrayOf(0.922f, 0.231f, 0.184f),
+            topColor = floatArrayOf(0.235f, 0.063f, 0.063f, 1.0f),
+            bottomColor = floatArrayOf(0.047f, 0.016f, 0.016f, 1.0f),
+            fallback = fallback,
+        )
+        ringing -> CouiIncallVfxDrawable(
+            circleColor = floatArrayOf(0.0f, 0.741f, 0.075f),
+            topColor = floatArrayOf(0.004f, 0.235f, 0.106f, 1.0f),
+            bottomColor = floatArrayOf(0.004f, 0.047f, 0.016f, 1.0f),
+            fallback = fallback,
+        )
+        else -> CouiIncallVfxDrawable(
+            // Exact constants from com.android.incallui ob.c.<init> (style.md §2.4).
+            circleColor = floatArrayOf(0.0f, 0.5921569f, 0.48235294f),
+            topColor = floatArrayOf(0.003921569f, 0.20784314f, 0.23529412f, 1.0f),
+            bottomColor = floatArrayOf(0.003921569f, 0.043137256f, 0.047058824f, 1.0f),
+            fallback = fallback,
+        )
+    }
 }
 
-/** ColorOS 17 InCallUI circular control button (exact Phone_17.9.0.apk enabled/disabled colors). */
+/** ColorOS 17 InCallUI circular control button (exact Phone_17.9.0.apk colors + end-call glow-under-solid). */
 fun Context.couiIncallAction(
     iconId: Int,
     text: String,
@@ -721,14 +883,29 @@ fun Context.couiIncallAction(
         checked == true -> col(R.color.incall_btn_on_icon)
         else -> Color.WHITE
     }
+    val isEndRed = solidColorId == R.color.call_red
     val circle = ButtonFrame(this).apply {
         val fillShape = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(fill) }
+        val buttonBg: Drawable = if (isEndRed) {
+            // Soft red glow peeking underneath the solid end-call circle (call_btn_end_bg_.xml, style.md §6.3).
+            val glow = GradientDrawable().apply {
+                gradientType = GradientDrawable.RADIAL_GRADIENT
+                gradientRadius = dp(sizeDp / 2 + 12).toFloat()
+                colors = intArrayOf(0x66EB3B2F, 0x22EB3B2F, 0x00EB3B2F)
+            }
+            android.graphics.drawable.LayerDrawable(arrayOf(glow, fillShape)).apply {
+                val inset = dp(4)
+                setLayerInset(1, inset, 0, inset, dp(6))
+            }
+        } else fillShape
         val mask = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.WHITE) }
-        background = RippleDrawable(ColorStateList.valueOf(fgColor).withAlpha(0x33), fillShape, mask)
+        background = RippleDrawable(ColorStateList.valueOf(fgColor).withAlpha(0x33), buttonBg, mask)
         addView(ImageView(context).apply {
             setImageDrawable(getDrawable(iconId)?.mutate()?.apply { setTint(fgColor) })
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-        }, FrameLayout.LayoutParams(dp(26), dp(26), Gravity.CENTER))
+        }, FrameLayout.LayoutParams(dp(26), dp(26), Gravity.CENTER).apply {
+            if (isEndRed) bottomMargin = dp(3)
+        })
         contentDescription = text
         isClickable = true
         isFocusable = true
@@ -743,7 +920,8 @@ fun Context.couiIncallAction(
         gravity = Gravity.CENTER_HORIZONTAL
         isClickable = true
         setOnClickListener { circle.performClick() }
-        addView(circle, LinearLayout.LayoutParams(dp(sizeDp), dp(sizeDp)))
+        val extra = if (isEndRed) dp(8) else 0
+        addView(circle, LinearLayout.LayoutParams(dp(sizeDp) + extra, dp(sizeDp) + extra))
         addView(TextView(context).apply {
             this.text = text
             textSize = 12f

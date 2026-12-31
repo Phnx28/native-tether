@@ -1,22 +1,22 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- ColorOS 17 (COUI 17) dark graphite & glass palette, matched to live Oppo Find X9 Pro Phone/Contacts/Messages screenshots. -->
 <resources>
-    <color name="accent">#22C933</color>
+    <color name="accent">#24B232</color>
     <color name="accent_blue">#1A8CFF</color>
     <color name="on_accent">#FFFFFF</color>
     <color name="background">#121212</color>
-    <color name="surface">#1E1E20</color>
-    <color name="surface_raised">#38383A</color>
+    <color name="surface">#1E1E1E</color>
+    <color name="surface_raised">#333333</color>
     <color name="nav_bg">#121212</color>
-    <color name="nav_active_pill">#2EFFFFFF</color>
-    <color name="action">#22C933</color>
+    <color name="nav_active_pill">#33FFFFFF</color>
+    <color name="action">#24B232</color>
     <color name="pill_bg">#242426</color>
-    <color name="divider">#1AFFFFFF</color>
-    <color name="text">#F2FFFFFF</color>
-    <color name="muted">#8CFFFFFF</color>
-    <color name="ok">#22C933</color>
+    <color name="divider">#33FFFFFF</color>
+    <color name="text">#E6FFFFFF</color>
+    <color name="muted">#8AFFFFFF</color>
+    <color name="ok">#24B232</color>
     <color name="warn">#F5B82E</color>
-    <color name="bad">#EC3E50</color>
+    <color name="bad">#FF6C61</color>
     <color name="connected_surface">#233326</color>
     <color name="danger_surface">#3A2527</color>
     <color name="missed_red">#EC3E50</color>
@@ -35,7 +35,7 @@
     <color name="incall_btn_off">#26FFFFFF</color>
     <color name="incall_btn_on">#D9FFFFFF</color>
     <color name="incall_btn_on_icon">#E6000000</color>
-    <color name="call_green">#22C933</color>
+    <color name="call_green">#24B232</color>
     <color name="call_red">#EB3B2F</color>
     <bool name="light_bars">false</bool>
 </resources>

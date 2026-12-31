@@ -587,7 +587,7 @@ class MainActivity : Activity() {
                 override fun onScroll(v: android.widget.AbsListView, first: Int, visible: Int, total: Int) {
                     val top = v.getChildAt(0)?.top ?: 0
                     if (first == 0 && top >= 0) {
-                        if (!fabVisible) { fabVisible = true; dialFab.isEnabled = true; dialFab.animate().translationY(0f).alpha(1f).setDuration(180).start() }
+                        if (!fabVisible) { fabVisible = true; dialFab.isEnabled = true; dialFab.animate().translationY(0f).alpha(1f).setDuration(Coui.ANIM_SHEET_MS).setInterpolator(Coui.EASE_PATH).start() }
                         lastFirst = first; lastTop = top
                         return
                     }
@@ -595,10 +595,10 @@ class MainActivity : Activity() {
                     val goingUp = first < lastFirst || (first == lastFirst && top - lastTop > dp(6))
                     if (goingDown && fabVisible) {
                         fabVisible = false; dialFab.isEnabled = false
-                        dialFab.animate().translationY(hideOffset).alpha(0f).setDuration(160).start()
+                        dialFab.animate().translationY(hideOffset).alpha(0f).setDuration(Coui.ANIM_SHEET_MS).setInterpolator(Coui.EASE_PATH).start()
                     } else if (goingUp && !fabVisible) {
                         fabVisible = true; dialFab.isEnabled = true
-                        dialFab.animate().translationY(0f).alpha(1f).setDuration(180).start()
+                        dialFab.animate().translationY(0f).alpha(1f).setDuration(Coui.ANIM_SHEET_MS).setInterpolator(Coui.EASE_PATH).start()
                     }
                     if (goingDown || goingUp) { lastFirst = first; lastTop = top }
                 }
