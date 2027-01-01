@@ -509,7 +509,7 @@ class BleCentral(private val ctx: Context, private val identity: Identity, priva
                     if (newPipe == null) { s.close("missing wifi pipe"); return@post }
                     val oldSession = session
                     if (oldSession != null && oldSession !== s) {
-                        resetSession("upgraded to wifi")
+                        resetSession("upgraded to wifi", notifyDown = false)
                         oldSession.close("upgraded to wifi")
                     }
                     closeGatt()
@@ -535,7 +535,9 @@ class BleCentral(private val ctx: Context, private val identity: Identity, priva
                 events.onUp(transport)
             }
         }
-        override fun onMessage(s: CentralSession, m: Message) { if (session === s) events.onMessage(m) }
+        override fun onMessage(s: CentralSession, m: Message) {
+            h.post { if (session === s) events.onMessage(m) }
+        }
         override fun onAudio(s: CentralSession, f: AudioFrame) { if (session === s) events.onAudio(f) }
         override fun onRejected(s: CentralSession, reason: Int) {
             h.post {
@@ -613,7 +615,7 @@ class BleCentral(private val ctx: Context, private val identity: Identity, priva
     }
 
     /** Ends the session (channel, pipe, timers) but not the Bluetooth connection. */
-    private fun resetSession(reason: String) {
+    private fun resetSession(reason: String, notifyDown: Boolean = true) {
         clearPendingWifi(reason)
         val s = session
         // CentralSession can already mark itself down before its failure reaches this handler.
@@ -633,7 +635,7 @@ class BleCentral(private val ctx: Context, private val identity: Identity, priva
         transport = "none"
         settingUp = false
         silenceSince = 0
-        if (wasUp) events.onDown()
+        if (wasUp && notifyDown) events.onDown()
     }
 
     private fun disconnect(reason: String) {

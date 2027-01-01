@@ -17,7 +17,7 @@ object WifiLink {
     const val PREF_ENABLED = "wifi_link"
     const val CONNECT_TIMEOUT_MS = 3_500
     const val HANDSHAKE_TIMEOUT_MS = 8_000L
-    const val SO_TIMEOUT_MS = 30_000
+    const val SO_TIMEOUT_MS = 120_000
     const val STALE_WIFI_MS = 15_000L
     const val MAX_CONCURRENT_CONNS = 4
 

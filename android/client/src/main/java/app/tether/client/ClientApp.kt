@@ -73,6 +73,8 @@ class ClientApp : Application(), LinkEvents {
     }
     lateinit var core: ClientCore; private set
     val main = Handler(Looper.getMainLooper())
+    private val callGraceMs = 10_000L
+    private val endCallsAfterGrace = Runnable { core.calls.linkLost(); changed() }
     private val io = Executors.newSingleThreadExecutor { r -> Thread(r, "store").apply { isDaemon = true } }
     private val listeners = CopyOnWriteArrayList<() -> Unit>()
     private val changePosted = AtomicBoolean(false)
@@ -277,6 +279,7 @@ class ClientApp : Application(), LinkEvents {
     override fun onUp(transport: String) {
         this.transport = transport
         main.post {
+            main.removeCallbacks(endCallsAfterGrace)
             core.linkUp()
             Thread {
                 if (shizuku.hasPermission()) {
@@ -291,7 +294,15 @@ class ClientApp : Application(), LinkEvents {
             changed()
         }
     }
-    override fun onDown() { transport = "none"; main.post { core.linkDown(); changed() } }
+    override fun onDown() {
+        transport = "none"
+        main.post {
+            core.linkDown(endCalls = false)
+            main.removeCallbacks(endCallsAfterGrace)
+            main.postDelayed(endCallsAfterGrace, callGraceMs)
+            changed()
+        }
+    }
     override fun onMessage(m: Message) { main.post { core.message(m) } }
     override fun onAudio(f: AudioFrame) = core.audio(f)
     override fun onProblem(kind: String) { main.post { problem(kind) } }

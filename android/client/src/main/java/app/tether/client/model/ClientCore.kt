@@ -35,8 +35,8 @@ class ClientCore(val state: ClientState, val calls: CallTracker, private val aud
         state.linkUp(hello.codecs, hello.kind, hello.name, caps())
     }
 
-    fun linkDown() {
-        calls.linkLost()
+    fun linkDown(endCalls: Boolean = true) {
+        if (endCalls) calls.linkLost()
         extLink?.let(extensions::linkDown)
         state.linkDown()
     }
