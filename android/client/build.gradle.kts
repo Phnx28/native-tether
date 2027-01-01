@@ -85,7 +85,7 @@ dependencies {
     implementation("androidx.compose.runtime:runtime:1.13.0")
     implementation("androidx.activity:activity-compose:1.13.0")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.10.0")
-    implementation("com.google.zxing:core:3.5.4")   // reading the pairing QR code
+    implementation("com.google.zxing:core:3.6.0")   // reading the pairing QR code
     implementation("dev.rikka.shizuku:api:13.1.5")
     implementation("dev.rikka.shizuku:provider:13.1.5")
     testImplementation("junit:junit:4.13.2")
