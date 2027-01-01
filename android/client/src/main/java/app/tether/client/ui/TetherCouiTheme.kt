@@ -179,7 +179,7 @@ internal fun CouiHairline(
         modifier = Modifier
             .fillMaxWidth()
             .padding(start = startPaddingDp.dp, end = endPaddingDp.dp)
-            .height(1.dp)
+            .height(0.5.dp)
             .background(colorResource(R.color.divider)),
     )
 }
