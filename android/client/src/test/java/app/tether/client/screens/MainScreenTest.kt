@@ -369,14 +369,13 @@ class MainScreenTest {
 
     @Test fun usePhoneAppSwitchSaysWhatItNeeds() {
         tab(R.string.tab_link)
-        fun sw() = Screens.all(Screens.root(a)).filterIsInstance<Switch>().single { it.text == s(R.string.use_phone_app) }
         // On by default: until a calling account is on, it says where to turn one on.
-        assertTrue(sw().isChecked)
+        assertTrue(app.telecom.usePhoneApp)
         assertTrue(texts(a).toString(), has(a, s(R.string.phone_app_turn_on)) && has(a, s(R.string.phone_app_open_accounts)))
-        sw().isChecked = false; Screens.idle()
+        Screens.tapDesc(a, s(R.string.use_phone_app))
         assertFalse(app.telecom.usePhoneApp)
         assertTrue(texts(a).toString(), has(a, s(R.string.phone_app_off)))
-        sw().isChecked = true; Screens.idle()
+        Screens.tapDesc(a, s(R.string.use_phone_app))
         assertTrue(app.telecom.usePhoneApp)
         assertFalse(texts(a).toString(), has(a, s(R.string.phone_app_off)))
     }
@@ -385,14 +384,14 @@ class MainScreenTest {
     @Test fun simForCallsIsChosenAndAskEveryTimeAsksBeforeACall() {
         tab(R.string.tab_link)
         assertTrue(texts(a).toString(), has(a, s(R.string.call_sim_help)))
-        tap(byDesc(a, s(R.string.call_sim) + ", " + s(R.string.call_sim_default)))
+        Screens.tapDesc(a, s(R.string.call_sim) + ", " + s(R.string.call_sim_default))
         var d = alert()!!
         fun items(d: AlertDialog) = (0 until d.listView.adapter.count).map { Screens.plain(d.listView.adapter.getItem(it).toString()) }
         assertEquals(listOf(s(R.string.call_sim_default), s(R.string.sim_n_name, 1, "Line A"), s(R.string.sim_n_name, 2, "Line B"),
             s(R.string.call_sim_ask)), items(d))
         d.listView.performItemClick(d.listView.adapter.getView(2, null, d.listView), 2, 2); Screens.idle()
         assertEquals(CallSimSetting.Sim(3), app.callSim)
-        tap(byDesc(a, s(R.string.call_sim) + ", " + s(R.string.sim_n_name, 2, "Line B")))
+        Screens.tapDesc(a, s(R.string.call_sim) + ", " + s(R.string.sim_n_name, 2, "Line B"))
         d = alert()!!
         d.listView.performItemClick(d.listView.adapter.getView(3, null, d.listView), 3, 3); Screens.idle()
         assertEquals(CallSimSetting.Ask, app.callSim)
@@ -412,14 +411,14 @@ class MainScreenTest {
     @Test fun simForTextsIsChosenFromTheSims() {
         tab(R.string.tab_link)
         assertTrue(texts(a).toString(), has(a, s(R.string.text_sim_help)))
-        tap(byDesc(a, s(R.string.text_sim) + ", " + s(R.string.call_sim_default)))
+        Screens.tapDesc(a, s(R.string.text_sim) + ", " + s(R.string.call_sim_default))
         var d = alert()!!
         fun items(d: AlertDialog) = (0 until d.listView.adapter.count).map { Screens.plain(d.listView.adapter.getItem(it).toString()) }
         assertEquals(listOf(s(R.string.call_sim_default), s(R.string.sim_n_name, 1, "Line A"), s(R.string.sim_n_name, 2, "Line B")), items(d))
         d.listView.performItemClick(d.listView.adapter.getView(2, null, d.listView), 2, 2); Screens.idle()
         assertEquals(3, app.textSim)
         assertEquals("a number without a conversation starts on it", 3, app.state.preferredSim("+10000000007", app.textSim))
-        tap(byDesc(a, s(R.string.text_sim) + ", " + s(R.string.sim_n_name, 2, "Line B")))
+        Screens.tapDesc(a, s(R.string.text_sim) + ", " + s(R.string.sim_n_name, 2, "Line B"))
         d = alert()!!
         d.listView.performItemClick(d.listView.adapter.getView(0, null, d.listView), 0, 0); Screens.idle()
         assertNull(app.textSim)
@@ -427,7 +426,7 @@ class MainScreenTest {
 
     @Test fun batteryAlertLevelIsChosenFromAList() {
         tab(R.string.tab_link)
-        tap(byDesc(a, s(R.string.battery_alert)))
+        Screens.tapDesc(a, s(R.string.battery_alert))
         val d = alert()!!
         assertTrue(d.listView.adapter.count >= 2)
         d.listView.performItemClick(d.listView.adapter.getView(1, null, d.listView), 1, 1); Screens.idle()

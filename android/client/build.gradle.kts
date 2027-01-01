@@ -2,7 +2,7 @@ import java.util.Properties
 
 plugins {
     id("com.android.application")
-    id("org.jetbrains.kotlin.android")
+    id("org.jetbrains.kotlin.plugin.compose")
 }
 
 // Optional release key from local.properties (git-ignored); without one, release builds use the debug key.
@@ -24,11 +24,13 @@ val tetherVersionCode = Regex("""(\d+)\.(\d+)\.(\d+)(?:-[A-Za-z]+\.?(\d+)?)?""")
 // switches) with the Android phone that holds the SIMs. Talks protocol/PROTOCOL.md as a BLE central.
 android {
     namespace = "app.tether.client"
-    compileSdk = 36
+    compileSdk {
+        version = release(37) { minorApiLevel = 2 }
+    }
 
     defaultConfig {
         applicationId = "app.tether.client"
-        minSdk = 29          // L2CAP connection-oriented channels (BluetoothDevice.createInsecureL2capChannel)
+        minSdk = 31          // required by ItosEO/COUI-Kit (ColorOS 17 Compose)
         targetSdk = 36
         versionCode = tetherVersionCode
         versionName = tetherVersion
@@ -49,6 +51,7 @@ android {
     buildFeatures {
         aidl = true
         buildConfig = true
+        compose = true
     }
 
     buildTypes {
@@ -76,10 +79,18 @@ apply(from = rootProject.file("gradle/robolectric.gradle.kts"))   // screen test
 
 dependencies {
     implementation(project(":core")) { exclude(group = "org.json") }
+    implementation("io.github.itoseo:coui:17.0.3")
+    implementation("androidx.compose.ui:ui:1.13.0")
+    implementation("androidx.compose.foundation:foundation:1.13.0")
+    implementation("androidx.compose.runtime:runtime:1.13.0")
+    implementation("androidx.activity:activity-compose:1.13.0")
+    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.10.0")
     implementation("com.google.zxing:core:3.5.4")   // reading the pairing QR code
     implementation("dev.rikka.shizuku:api:13.1.5")
     implementation("dev.rikka.shizuku:provider:13.1.5")
     testImplementation("junit:junit:4.13.2")
+    testImplementation("androidx.compose.ui:ui-test-junit4:1.13.0")
+    testImplementation("androidx.compose.ui:ui-test-manifest:1.13.0")
     androidTestImplementation("androidx.test:runner:1.6.2")
     testImplementation("org.json:json:20260814")
 }

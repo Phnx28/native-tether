@@ -25,10 +25,10 @@ data class CouiHeaderAction(val icon: Int, val description: String, val onClick:
  */
 fun Context.couiListItemBackground(): Drawable {
     fun state(color: Int): Drawable {
-        val shape = GradientDrawable().apply {
-            cornerRadius = dp(Coui.CONV_ROW_RADIUS).toFloat()
-            setColor(color)
-        }
+        val shape = CouiSquircleDrawable(
+            color = color,
+            radiusPx = dp(Coui.CONV_ROW_RADIUS).toFloat(),
+        )
         return InsetDrawable(shape, dp(Coui.CONV_ROW_INSET), 0, dp(Coui.CONV_ROW_INSET), 0)
     }
     return StateListDrawable().apply {

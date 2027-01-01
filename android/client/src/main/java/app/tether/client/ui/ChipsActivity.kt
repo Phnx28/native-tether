@@ -3,170 +3,290 @@ package app.tether.client.ui
 import android.app.Activity
 import android.content.Intent
 import android.os.Bundle
-import android.view.DragEvent
-import android.view.Gravity
-import android.view.View
-import android.widget.LinearLayout
-import android.widget.ScrollView
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.res.colorResource
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
 import app.tether.client.R
 import app.tether.client.model.ChatCategory
 
 /**
- * The Messages chips, arranged: All stays first; the rest are dragged into place (by the handle, or a long press). A category (built in) can be hidden or
- * shown again, never deleted; a folder of one's own can be edited or deleted. New folder at the end.
+ * The Messages chips, arranged using pure COUI-Kit 17.0.3 Compose: All stays first; built-in
+ * categories can be hidden or reordered, and custom folders can be edited, reordered, or deleted.
  */
 class ChipsActivity : Activity() {
-    private lateinit var box: LinearLayout
+    private var revision by mutableIntStateOf(0)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(col(R.color.background)) }
-        val header = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; isBaselineAligned = false; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(4), dp(10), dp(16), dp(4)) }
-        header.addView(couiCircleIcon(R.drawable.ic_arrow_back_oppo, getString(R.string.back), sizeDp = 42, iconSizeDp = 20) { finish() }.apply {
-            (layoutParams as LinearLayout.LayoutParams).marginStart = 0
-        })
-        header.addView(label(getString(R.string.chips_arrange), size = 19f, bold = true).apply { setPadding(dp(8), 0, dp(8), 0) }.weight())
-        root.addView(header)
-        box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(4), dp(16), dp(24)) }
-        root.addView(ScrollView(this).apply { addView(box) }, LinearLayout.LayoutParams(-1, 0, 1f))
-        setContentView(root)
-        fitSystemBars(root)
-    }
-
-    override fun onResume() { super.onResume(); render() }
-
-    private fun categoryName(c: ChatCategory) = getString(when (c) {
-        ChatCategory.PERSONAL -> R.string.chats_personal; ChatCategory.CODES -> R.string.chats_codes
-        ChatCategory.BANKING -> R.string.chats_banking; ChatCategory.OTHER -> R.string.chats_other
-    })
-
-    private fun render() {
-        val sort = app.chatSort
-        box.removeAllViews()
-        box.addView(label(getString(R.string.chips_help), R.color.muted, 13f).apply { setPadding(dp(4), 0, dp(4), dp(10)) })
-        val card = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(12), dp(16), dp(12))
-            background = couiCardBackground()
-            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) }
-        }
-        card.addView(row("all", getString(R.string.chats_all), getString(R.string.chips_all_note), false, movable = false))
-        // The chips that move: dragged by their handle (or a long press on the row), dropped anywhere in this list.
-        val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        for (key in sort.chips()) {
-            if (key.startsWith("c:")) {
-                val c = ChatCategory.valueOf(key.substring(2))
-                val hidden = c in sort.hidden
-                list.addView(row(key, categoryName(c), getString(if (hidden) R.string.chips_hidden else R.string.chips_builtin), hidden, true,
-                    iconButton(if (hidden) R.drawable.ic_visibility_off else R.drawable.ic_visibility,
-                        getString(if (hidden) R.string.chip_show else R.string.chip_hide), if (hidden) R.color.muted else R.color.accent) {
-                        sort.setHidden(c, !hidden); render() }))
-            } else {
-                val f = sort.folders.firstOrNull { "f:${it.id}" == key } ?: continue
-                list.addView(row(key, f.name, getString(R.string.chips_folder), false, true,
-                    iconButton(R.drawable.ic_edit, getString(R.string.folder_edit), R.color.text) {
-                        startActivity(Intent(this, FolderActivity::class.java).putExtra(FolderActivity.EXTRA_ID, f.id)) },
-                    iconButton(R.drawable.ic_delete, getString(R.string.folder_delete), R.color.bad) {
-                        CouiAlertDialogBuilder(this).setMessage(getString(R.string.folder_delete_confirm, f.name))
-                            .setPositiveButton(R.string.delete) { _, _ -> sort.remove(f.id); render() }
-                            .setNegativeButton(android.R.string.cancel, null).show()
-                    }))
+        val cv = ComposeView(this).apply {
+            installFallbackOwners()
+            setContent {
+                TetherCouiTheme {
+                    // Reading revision triggers recomposition after resume/edits.
+                    val rev = revision
+                    ChipsScreen(rev)
+                }
             }
         }
-        list.setOnDragListener { _, e -> onDrag(list, e) }
-        card.addView(list)
-        box.addView(card)
-        box.addView(button(getString(R.string.folder_new), Look.TONAL, iconId = R.drawable.ic_folder) {
-            startActivity(Intent(this, FolderActivity::class.java)) })
+        setContentView(cv)
+        fitSystemBars(cv)
     }
 
-    /**
-     * While a row is dragged it follows the finger: it takes the place of the row under it as soon as it passes that
-     * row's middle; dropped (or let go anywhere), the new order is kept.
-     */
-    private fun onDrag(list: LinearLayout, e: DragEvent): Boolean {
-        val dragged = e.localState as? View ?: return false
-        when (e.action) {
-            DragEvent.ACTION_DRAG_STARTED -> return true
-            DragEvent.ACTION_DRAG_LOCATION -> {
-                val from = list.indexOfChild(dragged)
-                var to = (0 until list.childCount).firstOrNull { i -> list.getChildAt(i).let { e.y < it.top + it.height / 2 } } ?: list.childCount
-                if (to > from) to--
-                if (from >= 0 && to != from) { list.removeView(dragged); list.addView(dragged, to)
-                    dragged.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK) }
-            }
-            DragEvent.ACTION_DRAG_ENDED -> {
-                dragged.alpha = 1f
-                save(list)
-            }
-        }
-        return true
+    override fun onResume() {
+        super.onResume()
+        revision++
     }
 
-    private fun save(list: LinearLayout) {
-        val keys = (0 until list.childCount).mapNotNull { list.getChildAt(it).tag as? String }
-        if (keys != app.chatSort.chips()) { app.chatSort.arrange(keys); render() }
-    }
+    private fun categoryName(c: ChatCategory) = getString(
+        when (c) {
+            ChatCategory.PERSONAL -> R.string.chats_personal
+            ChatCategory.CODES -> R.string.chats_codes
+            ChatCategory.BANKING -> R.string.chats_banking
+            ChatCategory.OTHER -> R.string.chats_other
+        },
+    )
 
-    /** Moves [key] by [by] places (TalkBack's "Move up" / "Move down"). */
     private fun moveBy(key: String, by: Int) {
         val k = app.chatSort.chips().toMutableList()
-        val from = k.indexOf(key); val to = from + by
+        val from = k.indexOf(key)
+        val to = from + by
         if (from < 0 || to !in k.indices) return
-        k.add(to, k.removeAt(from)); app.chatSort.arrange(k); render()
+        k.add(to, k.removeAt(from))
+        app.chatSort.arrange(k)
+        revision++
     }
 
-    /** One chip: a line above it, its name and kind, its own buttons, then (when it moves) the drag handle. */
-    private fun row(key: String, name: String, kind: String, dim: Boolean, movable: Boolean, vararg extra: View): View {
-        val line = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL; isBaselineAligned = false; gravity = Gravity.CENTER_VERTICAL
-            minimumHeight = dp(64)
-            addView(LinearLayout(context).apply {
-                orientation = LinearLayout.VERTICAL
-                addView(label(name, if (dim) R.color.muted else R.color.text, 16f, bold = true).apply { setSingleLine()
-                    ellipsize = android.text.TextUtils.TruncateAt.END; textDirection = View.TEXT_DIRECTION_FIRST_STRONG
-                    textAlignment = View.TEXT_ALIGNMENT_VIEW_START })
-                addView(label(kind, R.color.muted, 12f))
-            }, LinearLayout.LayoutParams(0, -2, 1f))
-            for (v in extra) addView(v)
-        }
-        val row = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL; tag = key
-            setBackgroundColor(col(R.color.surface))
-            if (key != "all") addView(View(context).apply { setBackgroundColor(android.content.res.ColorStateList.valueOf(col(R.color.muted)).withAlpha(0x40).defaultColor) },
-                LinearLayout.LayoutParams(-1, dp(1)))
-            addView(line)
-            contentDescription = "$name, $kind"
-        }
-        if (!movable) return row
-        fun startDrag(): Boolean {
-            row.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
-            row.startDragAndDrop(null, View.DragShadowBuilder(row), row, 0)
-            row.alpha = 0.25f
-            return true
-        }
-        line.addView(android.widget.ImageView(this).apply {
-            setImageDrawable(icon(R.drawable.ic_drag_handle, R.color.muted, 24)); scaleType = android.widget.ImageView.ScaleType.CENTER
-            contentDescription = getString(R.string.chip_drag)
-            // The handle drags at a touch; elsewhere on the row a long press does.
-            setOnTouchListener { _, ev -> if (ev.actionMasked == android.view.MotionEvent.ACTION_DOWN) startDrag() else false }
-        }, LinearLayout.LayoutParams(dp(48), dp(48)))
-        row.setOnLongClickListener { startDrag() }
-        // TalkBack cannot drag: "Move up" / "Move down" as actions of the row.
-        row.accessibilityDelegate = object : View.AccessibilityDelegate() {
-            override fun onInitializeAccessibilityNodeInfo(host: View, info: android.view.accessibility.AccessibilityNodeInfo) {
-                super.onInitializeAccessibilityNodeInfo(host, info)
-                info.addAction(android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction(ACTION_UP, getString(R.string.chip_up)))
-                info.addAction(android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction(ACTION_DOWN, getString(R.string.chip_down)))
+    @Composable
+    private fun ChipsScreen(@Suppress("UNUSED_PARAMETER") rev: Int) {
+        val sort = app.chatSort
+        val chips = sort.chips()
+        val muted = colorResource(R.color.muted)
+        val accent = colorResource(R.color.accent)
+        val text = colorResource(R.color.text)
+        val bad = colorResource(R.color.bad)
+
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(colorResource(R.color.background)),
+        ) {
+            CouiTopBackBar(
+                title = stringResource(R.string.chips_arrange),
+                onBack = { finish() },
+            )
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp, vertical = 4.dp),
+            ) {
+                CouiText(
+                    text = stringResource(R.string.chips_help),
+                    size = 13f,
+                    color = muted,
+                    modifier = Modifier.padding(start = 4.dp, end = 4.dp, bottom = 10.dp),
+                )
+                CouiCard(paddingDp = 0) {
+                    ChipRow(
+                        name = stringResource(R.string.chats_all),
+                        kind = stringResource(R.string.chips_all_note),
+                        dimmed = false,
+                        actions = {},
+                    )
+                    chips.forEachIndexed { index, key ->
+                        CouiHairline(startPaddingDp = 16, endPaddingDp = 16)
+                        if (key.startsWith("c:")) {
+                            val c = ChatCategory.valueOf(key.substring(2))
+                            val hidden = c in sort.hidden
+                            ChipRow(
+                                name = categoryName(c),
+                                kind = stringResource(if (hidden) R.string.chips_hidden else R.string.chips_builtin),
+                                dimmed = hidden,
+                                actions = {
+                                    SmallActionIcon(
+                                        iconRes = if (hidden) R.drawable.ic_visibility_off else R.drawable.ic_visibility,
+                                        description = stringResource(if (hidden) R.string.chip_show else R.string.chip_hide),
+                                        tint = if (hidden) muted else accent,
+                                        onClick = { sort.setHidden(c, !hidden); revision++ },
+                                    )
+                                    ReorderArrows(
+                                        canMoveUp = index > 0,
+                                        canMoveDown = index < chips.lastIndex,
+                                        onUp = { moveBy(key, -1) },
+                                        onDown = { moveBy(key, 1) },
+                                    )
+                                },
+                            )
+                        } else {
+                            val f = sort.folders.firstOrNull { "f:${it.id}" == key }
+                            if (f != null) {
+                                ChipRow(
+                                    name = f.name,
+                                    kind = stringResource(R.string.chips_folder),
+                                    dimmed = false,
+                                    actions = {
+                                        SmallActionIcon(
+                                            iconRes = R.drawable.ic_edit,
+                                            description = stringResource(R.string.folder_edit),
+                                            tint = text,
+                                            onClick = {
+                                                startActivity(
+                                                    Intent(this@ChipsActivity, FolderActivity::class.java)
+                                                        .putExtra(FolderActivity.EXTRA_ID, f.id),
+                                                )
+                                            },
+                                        )
+                                        SmallActionIcon(
+                                            iconRes = R.drawable.ic_delete,
+                                            description = stringResource(R.string.folder_delete),
+                                            tint = bad,
+                                            onClick = {
+                                                CouiAlertDialogBuilder(this@ChipsActivity)
+                                                    .setMessage(getString(R.string.folder_delete_confirm, f.name))
+                                                    .setPositiveButton(R.string.delete) { _, _ -> sort.remove(f.id); revision++ }
+                                                    .setNegativeButton(android.R.string.cancel, null)
+                                                    .show()
+                                            },
+                                        )
+                                        ReorderArrows(
+                                            canMoveUp = index > 0,
+                                            canMoveDown = index < chips.lastIndex,
+                                            onUp = { moveBy(key, -1) },
+                                            onDown = { moveBy(key, 1) },
+                                        )
+                                    },
+                                )
+                            }
+                        }
+                    }
+                }
+                Spacer(modifier = Modifier.height(14.dp))
+                CouiPillButton(
+                    text = stringResource(R.string.folder_new),
+                    primary = true,
+                    modifier = Modifier.fillMaxWidth(),
+                    onClick = { startActivity(Intent(this@ChipsActivity, FolderActivity::class.java)) },
+                )
+                Spacer(modifier = Modifier.height(24.dp))
             }
-            override fun performAccessibilityAction(host: View, action: Int, args: Bundle?): Boolean = when (action) {
-                ACTION_UP -> { moveBy(key, -1); true }
-                ACTION_DOWN -> { moveBy(key, 1); true }
-                else -> super.performAccessibilityAction(host, action, args)
-            }
         }
-        return row
     }
 
-    companion object { private const val ACTION_UP = 0x7f0f0001; private const val ACTION_DOWN = 0x7f0f0002 }
+    @Composable
+    private fun ChipRow(
+        name: String,
+        kind: String,
+        dimmed: Boolean,
+        actions: @Composable () -> Unit,
+    ) {
+        val text = colorResource(R.color.text)
+        val muted = colorResource(R.color.muted)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                CouiText(
+                    text = name,
+                    size = 16f,
+                    medium = true,
+                    color = if (dimmed) muted else text,
+                    maxLines = 1,
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                CouiText(text = kind, size = 12f, color = muted, maxLines = 1)
+            }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                actions()
+            }
+        }
+    }
+
+    @Composable
+    private fun SmallActionIcon(
+        iconRes: Int,
+        description: String,
+        tint: androidx.compose.ui.graphics.Color,
+        enabled: Boolean = true,
+        rotationDeg: Float = 0f,
+        onClick: () -> Unit,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(36.dp)
+                .clip(CircleShape)
+                .semantics { contentDescription = description }
+                .clickable(enabled = enabled, onClick = onClick),
+            contentAlignment = Alignment.Center,
+        ) {
+            Image(
+                painter = painterResource(iconRes),
+                contentDescription = null,
+                colorFilter = ColorFilter.tint(tint.copy(alpha = if (enabled) 1f else 0.3f)),
+                modifier = Modifier.size(20.dp).rotate(rotationDeg),
+            )
+        }
+    }
+
+    @Composable
+    private fun ReorderArrows(
+        canMoveUp: Boolean,
+        canMoveDown: Boolean,
+        onUp: () -> Unit,
+        onDown: () -> Unit,
+    ) {
+        val muted = colorResource(R.color.muted)
+        Spacer(modifier = Modifier.width(2.dp))
+        SmallActionIcon(
+            iconRes = R.drawable.ic_link_chevron,
+            description = stringResource(R.string.chip_up),
+            tint = muted,
+            enabled = canMoveUp,
+            rotationDeg = -90f,
+            onClick = onUp,
+        )
+        SmallActionIcon(
+            iconRes = R.drawable.ic_link_chevron,
+            description = stringResource(R.string.chip_down),
+            tint = muted,
+            enabled = canMoveDown,
+            rotationDeg = 90f,
+            onClick = onDown,
+        )
+    }
 }

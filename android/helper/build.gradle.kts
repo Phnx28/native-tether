@@ -1,7 +1,6 @@
 // Shell-side helper. Runs under app_process as uid 2000 (shell); no Android Context of its own.
 plugins {
     id("com.android.library")
-    id("org.jetbrains.kotlin.android")
 }
 
 android {

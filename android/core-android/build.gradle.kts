@@ -1,7 +1,6 @@
 // Android-only additions to :core: Opus through the platform's MediaCodec (kept for comparison tests).
 plugins {
     id("com.android.library")
-    id("org.jetbrains.kotlin.android")
 }
 
 android {

@@ -7,6 +7,12 @@ import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
+import androidx.compose.ui.node.RootForTest
+import androidx.compose.ui.platform.AbstractComposeView
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.fail
 import org.robolectric.Shadows.shadowOf
@@ -42,9 +48,32 @@ object Screens {
     /** [t] without the invisible direction marks the apps put around numbers (LRI … PDI and friends). */
     fun plain(t: CharSequence?): String = t?.toString()?.filterNot { it in "\u2066\u2067\u2068\u2069\u200e\u200f\u202a\u202b\u202c\u202d\u202e" } ?: ""
 
-    /** Every text on the screen, in order. */
-    fun texts(v: View): List<String> = all(v).filterIsInstance<TextView>().filter { it.isShown }
-        .map { plain(it.text) }.filter { it.isNotEmpty() }
+    /** All shown Compose semantics nodes rooted under [v]. */
+    private fun composeNodes(v: View): List<SemanticsNode> {
+        val out = ArrayList<SemanticsNode>()
+        fun walkNode(n: SemanticsNode) {
+            out += n
+            n.children.forEach(::walkNode)
+        }
+        all(v).filterIsInstance<AbstractComposeView>().filter { it.isShown }.forEach { cv ->
+            val root = (0 until cv.childCount).map { cv.getChildAt(it) }.filterIsInstance<RootForTest>().firstOrNull()
+            root?.semanticsOwner?.rootSemanticsNode?.let(::walkNode)
+        }
+        return out
+    }
+
+    private fun nodeText(n: SemanticsNode): List<String> = buildList {
+        n.config.getOrNull(SemanticsProperties.Text)?.forEach { add(plain(it.text)) }
+        n.config.getOrNull(SemanticsProperties.EditableText)?.let { add(plain(it.text)) }
+        n.config.getOrNull(SemanticsProperties.ContentDescription)?.forEach { add(plain(it)) }
+    }.filter { it.isNotEmpty() }
+
+    /** Every text on the screen, in order (both Android Views and Compose nodes). */
+    fun texts(v: View): List<String> = (
+        all(v).filterIsInstance<TextView>().filter { it.isShown }
+            .map { plain(it.text) }.filter { it.isNotEmpty() } +
+            composeNodes(v).flatMap(::nodeText)
+        ).filter { it.isNotEmpty() }
 
     fun texts(a: Activity) = texts(root(a))
 
@@ -56,10 +85,53 @@ object Screens {
 
     fun find(a: Activity, text: String) = find(root(a), text)
 
-    fun has(a: Activity, text: String) = find(a, text) != null
+    fun has(a: Activity, text: String): Boolean {
+        if (find(a, text) != null) return true
+        val nodes = composeNodes(root(a)).flatMap(::nodeText)
+        return nodes.any { it == text || it.contains(text) }
+    }
 
     fun require(a: Activity, text: String): TextView =
         find(a, text) ?: run { fail("\"$text\" not on screen; it shows: ${texts(a)}"); throw AssertionError() }
+
+    /** Replaces the text in the first Android EditText or Compose editable text node. */
+    fun setText(a: Activity, value: String) {
+        val et = all(root(a)).filterIsInstance<android.widget.EditText>().firstOrNull { it.isShown }
+        if (et != null) {
+            et.setText(value)
+            idle()
+            return
+        }
+        val nodes = composeNodes(root(a))
+        val target = nodes.firstOrNull { it.config.getOrNull(SemanticsActions.SetText) != null }
+            ?: run { fail("no text field on screen; it shows: ${texts(a)}"); throw AssertionError() }
+        target.config.getOrNull(SemanticsActions.SetText)!!.action!!.invoke(androidx.compose.ui.text.AnnotatedString(value))
+        idle()
+    }
+
+    /** Taps the Android view or Compose node showing [text]. */
+    fun tap(a: Activity, text: String) {
+        val v = find(a, text)
+        if (v != null) {
+            tap(v)
+            return
+        }
+        val nodes = composeNodes(root(a))
+        val target = nodes.firstOrNull { n -> nodeText(n).any { it == text } }
+            ?: nodes.firstOrNull { n -> nodeText(n).any { it.contains(text) } }
+            ?: run { fail("\"$text\" not on screen; it shows: ${texts(a)}"); throw AssertionError() }
+        var cur: SemanticsNode? = target
+        while (cur != null) {
+            val onClick = cur.config.getOrNull(SemanticsActions.OnClick)
+            if (onClick?.action != null) {
+                onClick.action!!.invoke()
+                later(TAP_SETTLE_MS)
+                return
+            }
+            cur = cur.parent
+        }
+        fail("nothing clickable at Compose node \"$text\"")
+    }
 
     /** The shown view described as [desc] for TalkBack (icon buttons, tabs, keys), exactly or at its start. */
     fun byDesc(v: View, desc: String): View? {
@@ -69,6 +141,41 @@ object Screens {
 
     fun byDesc(a: Activity, desc: String): View =
         byDesc(root(a), desc) ?: run { fail("nothing described as \"$desc\"; there are: " + all(root(a)).filter { it.isShown }.mapNotNull { it.contentDescription?.let(::plain) }); throw AssertionError() }
+
+    /** True if any shown Android View or Compose semantics node has content description [desc]. */
+    fun hasDesc(a: Activity, desc: String): Boolean {
+        if (byDesc(root(a), desc) != null) return true
+        return composeNodes(root(a)).any { n ->
+            val cds = n.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().map(::plain)
+            cds.any { it == desc || it.startsWith(desc) }
+        }
+    }
+
+    /** Taps the shown Android View or Compose node with content description [desc]. */
+    fun tapDesc(a: Activity, desc: String) {
+        val v = byDesc(root(a), desc)
+        if (v != null) {
+            tap(v)
+            return
+        }
+        val nodes = composeNodes(root(a))
+        val target = nodes.firstOrNull { n ->
+            n.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().map(::plain).any { it == desc }
+        } ?: nodes.firstOrNull { n ->
+            n.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().map(::plain).any { it.startsWith(desc) }
+        } ?: run { fail("nothing described as \"$desc\""); throw AssertionError() }
+        var cur: SemanticsNode? = target
+        while (cur != null) {
+            val onClick = cur.config.getOrNull(SemanticsActions.OnClick)
+            if (onClick?.action != null) {
+                onClick.action!!.invoke()
+                later(TAP_SETTLE_MS)
+                return
+            }
+            cur = cur.parent
+        }
+        fail("nothing clickable described as \"$desc\"")
+    }
 
     /** The list on screen (the apps' long lists are ListViews filled as they scroll). */
     fun list(a: Activity): android.widget.ListView = all(root(a)).filterIsInstance<android.widget.ListView>().firstOrNull { it.isShown }
@@ -96,9 +203,7 @@ object Screens {
         listener.onItemLongClick(l, l.adapter.getView(pos, null, l), pos, l.adapter.getItemId(pos)); idle()
     }
 
-    /** Taps the view showing [text] (or its nearest clickable parent, as a finger would) and runs what it posted. */
-    fun tap(a: Activity, text: String) = tap(require(a, text))
-
+    /** Taps the view (or its nearest clickable parent, as a finger would) and runs what it posted. */
     fun tap(v: View) {
         var t: View? = v
         while (t != null && !t.isClickable) t = t.parent as? View

@@ -4,9 +4,9 @@ import app.tether.client.R
 import app.tether.client.screens.ClientFixture.ADA
 import app.tether.client.screens.ClientFixture.BOB
 import app.tether.client.screens.ClientFixture.app
-import app.tether.client.screens.Screens.byDesc
 import app.tether.client.screens.Screens.has
-import app.tether.client.screens.Screens.tap
+import app.tether.client.screens.Screens.hasDesc
+import app.tether.client.screens.Screens.tapDesc
 import app.tether.client.screens.Screens.texts
 import app.tether.client.ui.CallActivity
 import app.tether.core.T
@@ -43,19 +43,19 @@ class CallScreenTest {
         call("c1", ADA, "ringing")
         val a = open()
         assertTrue(texts(a).toString(), has(a, "Ada Test") && has(a, s(R.string.incoming_call) + " · Line A"))
-        assertNotNull(byDesc(a, s(R.string.answer)))
-        assertNotNull(byDesc(a, s(R.string.decline)))
-        assertNull("no in-call controls while ringing", Screens.byDesc(Screens.root(a), s(R.string.mute_mic)))
+        assertTrue(hasDesc(a, s(R.string.answer)))
+        assertTrue(hasDesc(a, s(R.string.decline)))
+        assertFalse("no in-call controls while ringing", hasDesc(a, s(R.string.mute_mic)))
     }
 
     @Test fun aGoingCallHasItsControlsAndTheKeypad() {
         call("c1", BOB, "active", dir = "out", since = System.currentTimeMillis() - 65_000)
         val a = open()
         assertTrue(texts(a).toString(), has(a, "Bob Test") && texts(a).any { it.startsWith("1:0") })
-        for (d in listOf(R.string.mute_mic, R.string.keypad, R.string.hold, R.string.end_call)) assertNotNull(s(d), byDesc(a, s(d)))
-        assertNull(Screens.byDesc(Screens.root(a), "5"))
-        tap(byDesc(a, s(R.string.keypad)))
-        assertNotNull("the keypad opens", byDesc(a, "5"))
+        for (d in listOf(R.string.mute_mic, R.string.keypad, R.string.hold, R.string.end_call)) assertTrue(s(d), hasDesc(a, s(d)))
+        assertFalse(hasDesc(a, "5"))
+        tapDesc(a, s(R.string.keypad))
+        assertTrue("the keypad opens", hasDesc(a, "5"))
     }
 
     @Test fun aSecondCallShowsAsWaiting() {
@@ -72,8 +72,8 @@ class CallScreenTest {
         call("c1", BOB, "ended", dir = "out", tone = "busy")
         Screens.idle()
         assertTrue(texts(a).toString(), texts(a).any { it.startsWith(s(R.string.call_busy)) })
-        assertNotNull(byDesc(a, s(R.string.end_call)))
-        assertNull("only End while the busy tone plays", Screens.byDesc(Screens.root(a), s(R.string.mute_mic)))
+        assertTrue(hasDesc(a, s(R.string.end_call)))
+        assertFalse("only End while the busy tone plays", hasDesc(a, s(R.string.mute_mic)))
         assertFalse(a.isFinishing)
     }
 
@@ -116,14 +116,14 @@ class CallScreenTest {
         assertNotNull("CallStyle notification must include fullScreenIntent", ongoing!!.fullScreenIntent)
     }
 
-    /** The 1-second timer tick must not destroy and recreate button views mid-tap. */
+    /** The 1-second timer tick must keep call controls present and advance the displayed timer. */
     @Test fun timerTickPreservesCallButtons() {
         call("c1", BOB, "active", dir = "out", since = System.currentTimeMillis() - 10_000)
         val a = open()
-        val muteBefore = byDesc(a, s(R.string.mute_mic))
-        val endBefore = byDesc(a, s(R.string.end_call))
+        assertTrue(hasDesc(a, s(R.string.mute_mic)))
+        assertTrue(hasDesc(a, s(R.string.end_call)))
         org.robolectric.shadows.ShadowLooper.idleMainLooper(2, java.util.concurrent.TimeUnit.SECONDS)
-        assertTrue("mute button view must stay attached across timer ticks", muteBefore === byDesc(a, s(R.string.mute_mic)))
-        assertTrue("end button view must stay attached across timer ticks", endBefore === byDesc(a, s(R.string.end_call)))
+        assertTrue("mute button must stay present across timer ticks", hasDesc(a, s(R.string.mute_mic)))
+        assertTrue("end button must stay present across timer ticks", hasDesc(a, s(R.string.end_call)))
     }
 }

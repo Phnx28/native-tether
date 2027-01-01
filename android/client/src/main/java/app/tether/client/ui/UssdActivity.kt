@@ -3,178 +3,321 @@ package app.tether.client.ui
 import android.app.Activity
 import android.content.Context
 import android.os.Bundle
-import android.text.InputType
-import android.view.Gravity
-import android.view.View
-import android.view.inputmethod.EditorInfo
-import android.widget.EditText
-import android.widget.LinearLayout
-import android.widget.ScrollView
-import android.widget.TextView
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.res.colorResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.PlatformTextStyle
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import app.tether.client.R
 import app.tether.client.model.Problem
 import app.tether.client.model.UssdCodes
 
-/**
- * Carrier codes (USSD) such as *123#, run on the Android phone's SIM: choose the SIM, type the code, send, read the
- * carrier's answer. One answer per code (Android's USSD API); a menu is answered with a new code that carries the
- * choice (*123# then 2 sends *123*2#). Recent codes are kept on this phone for one tap.
- */
 class UssdActivity : Activity() {
-    private lateinit var root: LinearLayout
-    private lateinit var code: EditText
-    private lateinit var reply: EditText
-    private lateinit var simRow: LinearLayout
-    private lateinit var answerBox: LinearLayout
-    private lateinit var recentBox: LinearLayout
-    private lateinit var replySends: TextView
-    private var sub: Int? = null
-    /** What the answer area was built for: rebuilt only when it changes (status pushes must not take the keyboard away). */
-    private var shown: Any? = null
-    private val listener: () -> Unit = { render() }
+    private var sub by mutableStateOf<Int?>(null)
+    private var codeText by mutableStateOf("")
+    private var replyText by mutableStateOf("")
+    private var problem by mutableStateOf<Problem?>(null)
+    private var pending by mutableStateOf<String?>(null)
+    private var answer by mutableStateOf<app.tether.client.model.ClientState.UssdAnswer?>(null)
+    private val listener: () -> Unit = { syncState() }
     private val prefs get() = getSharedPreferences("ussd", Context.MODE_PRIVATE)
+
+    private fun syncState() {
+        val s = app.state
+        problem = s.problem
+        pending = s.ussdPending
+        answer = s.ussdAnswer
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         sub = intent.takeIf { it.hasExtra(EXTRA_SUB) }?.getIntExtra(EXTRA_SUB, 0) ?: app.state.defaultSub
-        root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(16), dp(16), dp(24)) }
-        root.addView(label(getString(R.string.ussd_title), size = 22f, bold = true))
-        root.addView(label(getString(R.string.ussd_note), R.color.muted, 13f).apply { setPadding(0, dp(4), 0, dp(8)) })
-        simRow = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        root.addView(simRow)
-        code = couiTextField(getString(R.string.ussd_hint), intent.getStringExtra(EXTRA_CODE)?.let(UssdCodes::clean) ?: "").apply {
-            inputType = InputType.TYPE_CLASS_PHONE; imeOptions = EditorInfo.IME_ACTION_SEND
-            textDirection = View.TEXT_DIRECTION_LTR; textAlignment = View.TEXT_ALIGNMENT_VIEW_START
-            setOnEditorActionListener { _, id, _ -> if (id == EditorInfo.IME_ACTION_SEND) { send(); true } else false }
+        codeText = intent.getStringExtra(EXTRA_CODE)?.let(UssdCodes::clean) ?: ""
+        syncState()
+        val cv = ComposeView(this).apply {
+            installFallbackOwners()
+            setContent {
+                TetherCouiTheme {
+                    UssdScreen()
+                }
+            }
         }
-        root.addView(code, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
-        root.addView(button(getString(R.string.ussd_send), iconId = R.drawable.ic_call) { send() })
-        answerBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        root.addView(answerBox, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
-        reply = couiTextField(getString(R.string.ussd_reply_hint)).apply {
-            inputType = InputType.TYPE_CLASS_PHONE; imeOptions = EditorInfo.IME_ACTION_SEND
-            textDirection = View.TEXT_DIRECTION_LTR
-            setOnEditorActionListener { _, id, _ -> if (id == EditorInfo.IME_ACTION_SEND) { sendReply(); true } else false }
-            addTextChangedListener(object : android.text.TextWatcher {
-                override fun beforeTextChanged(t: CharSequence?, a: Int, b: Int, c: Int) {}
-                override fun onTextChanged(t: CharSequence?, a: Int, b: Int, c: Int) {}
-                override fun afterTextChanged(e: android.text.Editable?) { updateSends() }
-            })
-        }
-        replySends = label("", R.color.muted, 13f).apply { textDirection = View.TEXT_DIRECTION_FIRST_STRONG_LTR }
-        recentBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        root.addView(recentBox, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(16) })
-        val scroll = ScrollView(this).apply { setBackgroundColor(col(R.color.background)); addView(root) }
-        setContentView(scroll)
-        fitSystemBars(scroll)
+        setContentView(cv)
+        fitSystemBars(cv)
     }
 
-    override fun onResume() { super.onResume(); app.addListener(listener); render() }
+    override fun onResume() {
+        super.onResume()
+        app.addListener(listener)
+        syncState()
+    }
 
     override fun onPostCreate(savedInstanceState: Bundle?) {
         super.onPostCreate(savedInstanceState)
-        // From a call button with a code typed: send it at once (once, not again after a rotation).
         if (savedInstanceState == null && intent.getBooleanExtra(EXTRA_SEND, false)) send()
     }
-    override fun onPause() { app.removeListener(listener); super.onPause() }
 
-    private fun send(c: String = UssdCodes.clean(code.text.toString())) {
-        if (!UssdCodes.valid(c)) { app.problem(Problem.OTHER, getString(R.string.ussd_invalid)); render(); return }
-        if (!app.link.isConnected) { app.problem(Problem.NOT_CONNECTED); render(); return }
-        code.setText(c); code.setSelection(c.length)
-        reply.setText("")
-        prefs.edit().putString(PREF_RECENT, UssdCodes.remember(recent(), c).joinToString(",")).apply()
-        app.state.sendUssd(c, sub)
-    }
-
-    /**
-     * A menu reply: typed into the carrier's menu on the Android phone when it is open there ([UssdAnswer.session]);
-     * else sent as a new code that carries the choice (*123# then 2 sends *123*2#).
-     */
-    private fun sendReply() {
-        val a = app.state.ussdAnswer ?: return
-        val choice = reply.text.toString().filter { it.isDigit() || it == '*' || it == '#' || it == '+' }
-        if (choice.isEmpty()) return
-        if (a.session) { reply.setText(""); app.state.replyUssd(choice); return }
-        UssdCodes.reply(a.code, choice)?.let { send(it) }
+    override fun onPause() {
+        app.removeListener(listener)
+        super.onPause()
     }
 
     private fun recent(): List<String> = prefs.getString(PREF_RECENT, "").orEmpty().split(',').filter(UssdCodes::valid)
 
-    private fun render() {
-        val s = app.state
-        // The SIM (dual-SIM Android phones): one choice per SIM, the chosen one filled.
-        simRow.removeAllViews()
-        if (s.sims.size > 1) {
-            if (s.sims.none { it.sub == sub }) sub = s.defaultSub ?: s.sims.first().sub
-            simRow.addView(evenRow(*s.sims.map { sim ->
-                button(sim.name.ifEmpty { getString(R.string.sim_n, sim.slot + 1) }, if (sim.sub == sub) Look.FILLED else Look.TONAL) {
-                    sub = sim.sub; render()
-                }
-            }.toTypedArray()))
+    private fun send(c: String = UssdCodes.clean(codeText)) {
+        if (!UssdCodes.valid(c)) {
+            app.problem(Problem.OTHER, getString(R.string.ussd_invalid))
+            syncState()
+            return
         }
-        // The answer, or that it is on its way (rebuilt only when that changes).
-        val key = listOf(s.problem, s.ussdPending, s.ussdAnswer)
-        if (key != shown) { shown = key; renderAnswer() }
-        renderRecent()
+        if (!app.link.isConnected) {
+            app.problem(Problem.NOT_CONNECTED)
+            syncState()
+            return
+        }
+        codeText = c
+        replyText = ""
+        prefs.edit().putString(PREF_RECENT, UssdCodes.remember(recent(), c).joinToString(",")).apply()
+        app.state.sendUssd(c, sub)
+        syncState()
     }
 
-    /** "Sends *123*2#" under the reply field, as the choice is typed. */
-    private fun updateSends() {
-        // An open menu takes the choice itself: nothing to explain.
-        val next = app.state.ussdAnswer?.takeIf { !it.session }?.code?.let { UssdCodes.reply(it, reply.text.toString()) }
-        replySends.text = next?.let { getString(R.string.ussd_reply_sends, it) } ?: ""
+    private fun sendReply() {
+        val a = app.state.ussdAnswer ?: return
+        val choice = replyText.filter { it.isDigit() || it == '*' || it == '#' || it == '+' }
+        if (choice.isEmpty()) return
+        if (a.session) {
+            replyText = ""
+            app.state.replyUssd(choice)
+            syncState()
+            return
+        }
+        UssdCodes.reply(a.code, choice)?.let { send(it) }
     }
 
-    private fun renderAnswer() {
+    @Composable
+    private fun UssdScreen() {
         val s = app.state
-        answerBox.removeAllViews()
-        s.problem?.let { p ->
-            answerBox.addView(label(describe(p), R.color.warn, 14f).apply { setOnClickListener { s.problem = null; render() } })
+        val muted = colorResource(R.color.muted)
+        val warn = colorResource(R.color.warn)
+        val text = colorResource(R.color.text)
+        val accent = colorResource(R.color.accent)
+
+        if (s.sims.size > 1 && s.sims.none { it.sub == sub }) {
+            sub = s.defaultSub ?: s.sims.first().sub
         }
-        val pending = s.ussdPending
-        val a = s.ussdAnswer
-        when {
-            pending != null -> answerBox.addView(label(getString(R.string.ussd_waiting, pending), R.color.muted, 15f))
-            a != null -> {
-                val box = LinearLayout(this).apply {
-                    orientation = LinearLayout.VERTICAL
-                    setPadding(dp(16), dp(12), dp(16), dp(12))
-                    background = couiCardBackground()
-                    layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) }
+
+        val recentCodes = recent()
+        val curProblem = problem
+        val curPending = pending
+        val curAnswer = answer
+
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(colorResource(R.color.background)),
+        ) {
+            CouiTopBackBar(
+                title = stringResource(R.string.ussd_title),
+                onBack = { finish() },
+            )
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp, vertical = 4.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                CouiText(text = stringResource(R.string.ussd_note), size = 13f, color = muted)
+                if (s.sims.size > 1) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        s.sims.forEach { sim ->
+                            CouiPillButton(
+                                text = sim.name.ifEmpty { getString(R.string.sim_n, sim.slot + 1) },
+                                primary = sim.sub == sub,
+                                modifier = Modifier.weight(1f),
+                                onClick = { sub = sim.sub },
+                            )
+                        }
+                    }
                 }
-                box.addView(label(a.code, R.color.accent, 13f, bold = true).apply { textDirection = View.TEXT_DIRECTION_LTR })
-                if (a.ok) box.addView(label(a.text.orEmpty(), size = 17f).apply { setTextIsSelectable(true); setPadding(0, dp(6), 0, dp(6)) })
-                else box.addView(label(if (a.err == Problem.NO_ANSWER) getString(R.string.err_no_answer) else a.err ?: getString(R.string.ussd_failed), R.color.warn, 15f))
-                // A menu: answer it with the choice (sent as a new code that carries it).
-                // A menu: open on the Android phone (answered there), or recognised in a final answer (a new code).
-                if (a.ok && (a.session || UssdCodes.isMenu(a.text))) {
-                    (reply.parent as? LinearLayout)?.removeView(reply)
-                    (replySends.parent as? LinearLayout)?.removeView(replySends)
-                    box.addView(reply)
-                    box.addView(row(*listOfNotNull(
-                        button(getString(R.string.ussd_reply)) { sendReply() },
-                        if (a.session) button(getString(android.R.string.cancel), Look.TEXT) { app.state.cancelUssd() } else null,
-                        replySends,
-                    ).toTypedArray()))
-                    updateSends()
+                CouiCard(paddingDp = 14) {
+                    Box(modifier = Modifier.fillMaxWidth()) {
+                        if (codeText.isEmpty()) {
+                            CouiText(text = stringResource(R.string.ussd_hint), size = 16f, color = muted)
+                        }
+                        BasicTextField(
+                            value = codeText,
+                            onValueChange = { codeText = it },
+                            singleLine = true,
+                            cursorBrush = SolidColor(accent),
+                            keyboardOptions = KeyboardOptions(
+                                keyboardType = KeyboardType.Phone,
+                                imeAction = ImeAction.Send,
+                            ),
+                            keyboardActions = KeyboardActions(onSend = { send() }),
+                            textStyle = TextStyle(
+                                fontFamily = BeVietnamPro,
+                                fontSize = 16.sp,
+                                color = text,
+                                fontFeatureSettings = "tnum",
+                                platformStyle = PlatformTextStyle(includeFontPadding = false),
+                            ),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
                 }
-                answerBox.addView(box)
+                CouiPillButton(
+                    text = stringResource(R.string.ussd_send),
+                    primary = true,
+                    modifier = Modifier.fillMaxWidth(),
+                    onClick = { send() },
+                )
+                if (curProblem != null) {
+                    CouiText(
+                        text = describe(curProblem),
+                        size = 14f,
+                        color = warn,
+                        modifier = Modifier.clickable { s.problem = null; syncState() },
+                    )
+                }
+                when {
+                    curPending != null -> {
+                        CouiText(
+                            text = stringResource(R.string.ussd_waiting, curPending),
+                            size = 15f,
+                            color = muted,
+                        )
+                    }
+                    curAnswer != null -> {
+                        CouiCard(paddingDp = 16) {
+                            CouiText(text = curAnswer.code, size = 13f, color = accent, medium = true, tabular = true)
+                            Spacer(modifier = Modifier.height(6.dp))
+                            if (curAnswer.ok) {
+                                CouiText(text = curAnswer.text.orEmpty(), size = 16f)
+                            } else {
+                                CouiText(
+                                    text = if (curAnswer.err == Problem.NO_ANSWER) getString(R.string.err_no_answer)
+                                    else curAnswer.err ?: getString(R.string.ussd_failed),
+                                    size = 15f,
+                                    color = warn,
+                                )
+                            }
+                            if (curAnswer.ok && (curAnswer.session || UssdCodes.isMenu(curAnswer.text))) {
+                                Spacer(modifier = Modifier.height(10.dp))
+                                Box(modifier = Modifier.fillMaxWidth()) {
+                                    if (replyText.isEmpty()) {
+                                        CouiText(text = stringResource(R.string.ussd_reply_hint), size = 15f, color = muted)
+                                    }
+                                    BasicTextField(
+                                        value = replyText,
+                                        onValueChange = { replyText = it },
+                                        singleLine = true,
+                                        cursorBrush = SolidColor(accent),
+                                        keyboardOptions = KeyboardOptions(
+                                            keyboardType = KeyboardType.Phone,
+                                            imeAction = ImeAction.Send,
+                                        ),
+                                        keyboardActions = KeyboardActions(onSend = { sendReply() }),
+                                        textStyle = TextStyle(
+                                            fontFamily = BeVietnamPro,
+                                            fontSize = 15.sp,
+                                            color = text,
+                                            platformStyle = PlatformTextStyle(includeFontPadding = false),
+                                        ),
+                                        modifier = Modifier.fillMaxWidth(),
+                                    )
+                                }
+                                val nextCode = curAnswer.takeIf { !it.session }?.code?.let { UssdCodes.reply(it, replyText) }
+                                if (nextCode != null) {
+                                    Spacer(modifier = Modifier.height(4.dp))
+                                    CouiText(
+                                        text = stringResource(R.string.ussd_reply_sends, nextCode),
+                                        size = 12f,
+                                        color = muted,
+                                        tabular = true,
+                                    )
+                                }
+                                Spacer(modifier = Modifier.height(10.dp))
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    CouiPillButton(
+                                        text = stringResource(R.string.ussd_reply),
+                                        primary = true,
+                                        onClick = { sendReply() },
+                                    )
+                                    if (curAnswer.session) {
+                                        CouiPillButton(
+                                            text = stringResource(android.R.string.cancel),
+                                            onClick = { app.state.cancelUssd(); syncState() },
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                if (recentCodes.isNotEmpty()) {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    CouiText(
+                        text = stringResource(R.string.ussd_recent).uppercase(),
+                        size = 12f,
+                        color = accent,
+                        medium = true,
+                        modifier = Modifier.padding(start = 4.dp),
+                    )
+                    CouiCard(paddingDp = 0) {
+                        recentCodes.forEachIndexed { idx, c ->
+                            if (idx > 0) CouiHairline(startPaddingDp = 16, endPaddingDp = 16)
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { codeText = c; send(c) }
+                                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                            ) {
+                                CouiText(text = c, size = 15f, tabular = true)
+                            }
+                        }
+                    }
+                }
+                Spacer(modifier = Modifier.height(20.dp))
             }
         }
     }
 
-    /** Recent codes: one tap sends again. */
-    private fun renderRecent() {
-        recentBox.removeAllViews()
-        val r = recent()
-        if (r.isNotEmpty()) {
-            recentBox.addView(couiSectionLabel(getString(R.string.ussd_recent)))
-            for (c in r) recentBox.addView(button(c, Look.TEXT) { code.setText(c); send(c) }.apply {
-                textDirection = View.TEXT_DIRECTION_LTR; gravity = Gravity.START or Gravity.CENTER_VERTICAL
-            })
-        }
+    companion object {
+        const val EXTRA_CODE = "code"
+        const val EXTRA_SUB = "sub"
+        const val EXTRA_SEND = "send"
+        private const val PREF_RECENT = "recent"
     }
-
-    companion object { const val EXTRA_CODE = "code"; const val EXTRA_SUB = "sub"; const val EXTRA_SEND = "send"; private const val PREF_RECENT = "recent" }
 }

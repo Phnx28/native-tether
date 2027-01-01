@@ -56,7 +56,7 @@ class OtherScreensTest {
     @Test fun theUssdScreenShowsTheCodeAndTheSims() {
         val a = ClientFixture.open(UssdActivity::class.java) { putExtra(UssdActivity.EXTRA_CODE, "*100#") }.get()
         assertTrue(texts(a).toString(), has(a, s(R.string.ussd_title)))
-        assertEquals("*100#", Screens.all(Screens.root(a)).filterIsInstance<EditText>().first().text.toString())
+        assertTrue(texts(a).toString(), has(a, "*100#"))
         assertTrue("one choice per SIM: ${texts(a)}", has(a, "Line A") && has(a, "Line B"))
     }
 
@@ -77,9 +77,8 @@ class OtherScreensTest {
 
     @Test fun scheduledTextsAreListedAndATapOffersTheChat() {
         val a = ClientFixture.open(ScheduledActivity::class.java).get()
-        val l = list(a)
-        assertTrue(rowTexts(l).toString(), rowTexts(l).flatten().containsAll(listOf("Bob Test", "Later text")))
-        tapRow(l, rowWith(l, "Later text"))
+        assertTrue(texts(a).toString(), has(a, "Bob Test") && has(a, "Later text"))
+        tap(a, "Later text")
         val d = alert()!!
         d.listView.performItemClick(d.listView.adapter.getView(0, null, d.listView), 0, 0); Screens.idle()
         val i = started()
@@ -98,7 +97,7 @@ class OtherScreensTest {
     @Test fun starredTextsAreListedPerChat() {
         app.state.setStarred(listOf(21L), true)
         val a = ClientFixture.open(StarredActivity::class.java).get()
-        assertTrue(rowTexts(list(a)).toString(), rowTexts(list(a)).flatten().any { it.contains("Ada Test") })
+        assertTrue(texts(a).toString(), has(a, "Ada Test"))
     }
 
     @Test fun noStarredTextsSaysSo() {
@@ -114,8 +113,8 @@ class OtherScreensTest {
         tap(a, s(R.string.save))
         assertEquals(s(R.string.folder_name_needed), Screens.lastToast())
         assertFalse(a.isFinishing)
-        Screens.all(Screens.root(a)).filterIsInstance<EditText>().first().setText("Test folder")
-        Screens.all(Screens.root(a)).filterIsInstance<CheckBox>().first { it.text.toString() == "Ada Test" }.isChecked = true
+        Screens.setText(a, "Test folder")
+        tap(a, "Ada Test")
         tap(a, s(R.string.save))
         assertTrue(a.isFinishing)
         val f = app.chatSort.folders.single { it.name == "Test folder" }
@@ -142,7 +141,7 @@ class OtherScreensTest {
 
     @Test fun aWrongPairingCodeIsRefused() {
         val a = ClientFixture.open(PairActivity::class.java).get()
-        Screens.all(Screens.root(a)).filterIsInstance<EditText>().single().setText("not a code")
+        Screens.setText(a, "not a code")
         tap(a, s(R.string.pair))
         assertTrue(texts(a).toString(), has(a, s(R.string.pair_bad_code)))
         assertFalse(a.isFinishing)
@@ -152,7 +151,7 @@ class OtherScreensTest {
         app.identity.peerKey = null
         val a = ClientFixture.open(PairActivity::class.java).get()
         val code = PairingCode(ByteArray(65) { 4 }, ByteArray(16) { 1 }, "Test phone")
-        Screens.all(Screens.root(a)).filterIsInstance<EditText>().single().setText(code.encode())
+        Screens.setText(a, code.encode())
         tap(a, s(R.string.pair))
         assertTrue(a.isFinishing)
     }

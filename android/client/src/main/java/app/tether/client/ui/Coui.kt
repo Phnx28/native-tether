@@ -524,13 +524,14 @@ fun Context.couiNumberFont(medium: Boolean = false): Typeface {
         ?: if (medium) Typeface.create("sans-serif-medium", Typeface.NORMAL) else Typeface.DEFAULT
 }
 
-/** Rounded COUI card drawable with subtle hairline border matching ColorOS 17 surfaces. */
-fun Context.couiSurface(colorId: Int, radiusDp: Int = Coui.CARD_RADIUS, strokeId: Int? = null): GradientDrawable =
-    GradientDrawable().apply {
-        setColor(col(colorId))
-        cornerRadius = dp(radiusDp).toFloat()
-        strokeId?.let { setStroke(1, col(it)) }
-    }
+/** Rounded COUI G2 squircle card drawable matching ColorOS 17 `CouiShape` surfaces. */
+fun Context.couiSurface(colorId: Int, radiusDp: Int = Coui.CARD_RADIUS, strokeId: Int? = null): android.graphics.drawable.Drawable =
+    CouiSquircleDrawable(
+        color = col(colorId),
+        radiusPx = dp(radiusDp).toFloat(),
+        strokeColor = strokeId?.let { col(it) },
+        strokeWidthPx = if (strokeId != null) 1f else 0f,
+    )
 
 /** Circular glass action button matching ColorOS 17 Phone/Contacts/Messages top-right icons. */
 fun Context.couiCircleIcon(

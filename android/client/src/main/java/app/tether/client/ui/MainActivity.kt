@@ -1,6 +1,7 @@
 package app.tether.client.ui
 
 import app.tether.client.model.BatteryAlert
+import app.tether.client.model.CallSimSetting
 import app.tether.client.report.ClientReport
 import app.tether.client.report.ReportUi
 import app.tether.client.update.UpdateUi
@@ -399,15 +400,15 @@ class MainActivity : Activity() {
         app.micWarning?.takeIf { app.identity.isPaired }?.let { w ->
             banner.addView(label(getString(micText(w)), R.color.warn, 14f).apply {
                 setPadding(dp(12), dp(10), dp(12), dp(10))
-                background = GradientDrawable().apply { setColor(col(R.color.surface)); cornerRadius = dp(10).toFloat() }
+                background = couiSurface(R.color.surface, 12)
             }, bannerParams())
         }
         app.calls.calls.firstOrNull()?.let { c ->
             // The call in progress: tap to go back to the call screen.
-            banner.addView(label((c.name ?: app.format(c.number)) + " · " + stateWord(c.state), R.color.on_accent, 14f, bold = true).apply {
+            banner.addView(label((c.name ?: app.format(c.number)) + " · " + stateWord(c.state), android.R.color.white, 14f, bold = true).apply {
                 maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
                 setPadding(dp(14), dp(10), dp(14), dp(10)); minHeight = dp(48); gravity = Gravity.CENTER_VERTICAL
-                setCompoundDrawablesRelative(icon(R.drawable.ic_call, R.color.on_accent, 18), null, null, null); compoundDrawablePadding = dp(10)
+                setCompoundDrawablesRelative(icon(R.drawable.ic_call, android.R.color.white, 18), null, null, null); compoundDrawablePadding = dp(10)
                 pressableCard(R.color.ok) { app.openCallScreen() }
             }, bannerParams())
         }
@@ -417,7 +418,7 @@ class MainActivity : Activity() {
                 button(getString(R.string.move_here), iconId = R.drawable.ic_call) { app.calls.take(r.cid) }.apply {
                     layoutParams = LinearLayout.LayoutParams(-2, -2).apply { setMargins(dp(8), dp(4), dp(4), dp(4)) }
                 },
-            ).apply { setPadding(dp(12), dp(2), dp(4), dp(2)); background = GradientDrawable().apply { setColor(col(R.color.surface)); cornerRadius = dp(10).toFloat() } }, bannerParams())
+            ).apply { setPadding(dp(12), dp(2), dp(4), dp(2)); background = couiSurface(R.color.surface, 12) }, bannerParams())
         }
     }
 
@@ -2000,90 +2001,83 @@ class MainActivity : Activity() {
             return
         }
         linkViews.heading(box, overflow = ::showLinkOverflow)
-        box.addView(linkViews.host(app.identity.peerName ?: getString(R.string.android_phone), status, connected, battery, transport))
-        box.addView(linkViews.metrics(
-            app.link.roundTripMs?.takeIf { connected }?.let { getString(R.string.link_latency_ms, it) } ?: "—",
-            transport ?: "—",
+        box.addView(createLinkHostMetricsComposeView(
+            peerName = app.identity.peerName ?: getString(R.string.android_phone),
+            status = status,
+            isConnected = connected,
+            battery = battery,
+            transport = transport,
+            rtt = app.link.roundTripMs?.takeIf { connected }?.let { getString(R.string.link_latency_ms, it) } ?: "—",
         ))
-        box.addView(linkViews.card(0).apply {
+        val menuItems = buildList {
             if (app.identity.isPaired) {
-                addView(linkViews.setting(R.drawable.ic_call, R.string.first_call_title,
-                    getString(R.string.first_call_subtitle)) { openLinkSection(LinkSection.FIRST_CALL) })
-                addView(linkViews.separator())
-            }
-            addView(linkViews.setting(R.drawable.ic_link_network, R.string.link_network,
-                transport?.let { getString(R.string.link_network_transport, it) } ?: status) { openLinkSection(LinkSection.NETWORK) })
-            addView(linkViews.separator())
-            addView(linkViews.setting(R.drawable.ic_link_bluetooth, R.string.link_pairing,
-                getString(R.string.link_pairing_subtitle)) { openLinkSection(LinkSection.PAIRING) })
-            addView(linkViews.separator())
-            addView(linkViews.setting(R.drawable.ic_link_diagnostics, R.string.link_diagnostics,
-                getString(R.string.link_diagnostics_subtitle)) { openLinkSection(LinkSection.DIAGNOSTICS) })
-        })
-        if (app.identity.isPaired) {
-            val card = linkViews.card()
-            // The low-battery alert for the Android phone, chosen here: off or a level; it also alerts at every 5 % below.
-            run {
-                val n = app.notifier
-                fun word(v: Int) = if (v == 0) getString(R.string.battery_alert_off) else "$v %"
-                card.addView(row(
-                    label(getString(R.string.battery_alert), size = 15f).weight(),
-                    button(word(n.batteryAlert), Look.TONAL, iconId = R.drawable.ic_battery_alert) {
-                        val choices = BatteryAlert.CHOICES
-                        CouiAlertDialogBuilder(this).setTitle(R.string.battery_alert)
-                            .setSingleChoiceItems(choices.map(::word).toTypedArray(), choices.indexOf(n.batteryAlert)) { d, w -> n.batteryAlert = choices[w]; d.dismiss(); render() }
-                            .setNegativeButton(android.R.string.cancel, null).show()
-                    }.apply { contentDescription = getString(R.string.battery_alert) + ", " + word(n.batteryAlert) },
+                add(LinkSettingRowItem(
+                    iconRes = R.drawable.ic_call,
+                    title = getString(R.string.first_call_title),
+                    subtitle = getString(R.string.first_call_subtitle),
+                    onClick = { openLinkSection(LinkSection.FIRST_CALL) },
                 ))
-                card.addView(label(getString(R.string.battery_alert_help), R.color.muted, 12f))
             }
-            box.addView(card)
+            add(LinkSettingRowItem(
+                iconRes = R.drawable.ic_link_network,
+                title = getString(R.string.link_network),
+                subtitle = transport?.let { getString(R.string.link_network_transport, it) } ?: status,
+                onClick = { openLinkSection(LinkSection.NETWORK) },
+            ))
+            add(LinkSettingRowItem(
+                iconRes = R.drawable.ic_link_bluetooth,
+                title = getString(R.string.link_pairing),
+                subtitle = getString(R.string.link_pairing_subtitle),
+                onClick = { openLinkSection(LinkSection.PAIRING) },
+            ))
+            add(LinkSettingRowItem(
+                iconRes = R.drawable.ic_link_diagnostics,
+                title = getString(R.string.link_diagnostics),
+                subtitle = getString(R.string.link_diagnostics_subtitle),
+                onClick = { openLinkSection(LinkSection.DIAGNOSTICS) },
+            ))
+        }
+        box.addView(createLinkSettingsMenuComposeView(menuItems))
+        if (app.identity.isPaired) {
+            val n = app.notifier
+            fun word(v: Int) = if (v == 0) getString(R.string.battery_alert_off) else "$v %"
+            box.addView(createLinkBatteryAlertComposeView(
+                title = getString(R.string.battery_alert),
+                valueText = word(n.batteryAlert),
+                helpText = getString(R.string.battery_alert_help),
+                onClick = {
+                    val choices = BatteryAlert.CHOICES
+                    CouiAlertDialogBuilder(this).setTitle(R.string.battery_alert)
+                        .setSingleChoiceItems(choices.map(::word).toTypedArray(), choices.indexOf(n.batteryAlert)) { d, w -> n.batteryAlert = choices[w]; d.dismiss(); render() }
+                        .setNegativeButton(android.R.string.cancel, null).show()
+                },
+            ))
         }
         box.addView(callsCard())
         textSimCard()?.let { box.addView(it) }
-        box.addView(linkViews.card().apply {
-            addView(android.widget.Switch(this@MainActivity).apply {
-                text = "Wi-Fi LAN / Hotspot link"
-                textSize = 15f
-                typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-                setTextColor(col(R.color.text))
-                isChecked = app.identity.wifiLinkEnabled
-                setOnCheckedChangeListener { btn, on ->
-                    CouiHaptics.toggle(btn, on)
-                    app.identity.wifiLinkEnabled = on
-                    app.link.wifiLinkChanged()
-                }
-            })
-            addView(label("Optional encrypted TCP link (off by default). Bluetooth stays the default.", R.color.muted, 12f))
-        })
-        box.addView(linkViews.card().apply {
-            addView(label("Oppo Messages & Shizuku", size = 15f).apply {
-                typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-            })
-            addView(label("Uses Shizuku to project texts into Oppo Messages and enable Calling Accounts on ColorOS.", R.color.muted, 12f))
-            addView(View(this@MainActivity), LinearLayout.LayoutParams(0, dp(8)))
-            addView(button("Enable native SMS + Calling Accounts", Look.FILLED) {
+        val needSms = checkSelfPermission(android.Manifest.permission.READ_SMS) != android.content.pm.PackageManager.PERMISSION_GRANTED
+        val needContacts = checkSelfPermission(android.Manifest.permission.READ_CONTACTS) != android.content.pm.PackageManager.PERMISSION_GRANTED
+        box.addView(createLinkControlsComposeView(
+            initialWifiEnabled = app.identity.wifiLinkEnabled,
+            onWifiChanged = { on ->
+                app.identity.wifiLinkEnabled = on
+                app.link.wifiLinkChanged()
+            },
+            onEnableNativeIntegrations = {
                 Thread {
                     val result = app.enableNativeIntegrations()
                     runOnUiThread { android.widget.Toast.makeText(this@MainActivity, result, android.widget.Toast.LENGTH_LONG).show() }
                 }.start()
-            }.apply {
-                layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT)
-                maxLines = 1
-            })
-            val needSms = checkSelfPermission(android.Manifest.permission.READ_SMS) != android.content.pm.PackageManager.PERMISSION_GRANTED
-            val needContacts = checkSelfPermission(android.Manifest.permission.READ_CONTACTS) != android.content.pm.PackageManager.PERMISSION_GRANTED
-            if (needSms || needContacts) {
-                addView(View(this@MainActivity), LinearLayout.LayoutParams(0, dp(8)))
-                addView(button("Grant SMS & Contacts access", Look.TONAL) {
-                    val req = buildList {
-                        if (needSms) add(android.Manifest.permission.READ_SMS)
-                        if (needContacts) add(android.Manifest.permission.READ_CONTACTS)
-                    }
-                    requestPermissions(req.toTypedArray(), 3)
-                })
-            }
-        })
+            },
+            showGrantPermissions = needSms || needContacts,
+            onGrantPermissions = {
+                val req = buildList {
+                    if (needSms) add(android.Manifest.permission.READ_SMS)
+                    if (needContacts) add(android.Manifest.permission.READ_CONTACTS)
+                }
+                requestPermissions(req.toTypedArray(), 3)
+            },
+        ))
         showLinkPage(box, keepScroll)
     }
 
@@ -2106,19 +2100,17 @@ class MainActivity : Activity() {
         sv.post { sv.scrollTo(0, scroll) }
     }
 
-    private fun linkPairing(): View = linkViews.card(14).apply {
-        if (!app.identity.isPaired) addView(label(getString(R.string.pair_guide), R.color.muted, 13f))
-        addView(button(getString(if (app.identity.isPaired) R.string.pair_again else R.string.pair), if (app.identity.isPaired) Look.TONAL else Look.FILLED) {
-            startActivity(Intent(this@MainActivity, PairActivity::class.java))
-        })
-        if (app.identity.isPaired) addView(button(getString(R.string.unpair), Look.TEXT, R.color.bad) {
+    private fun linkPairing(): View = createLinkPairingComposeView(
+        isPaired = app.identity.isPaired,
+        onPair = { startActivity(Intent(this@MainActivity, PairActivity::class.java)) },
+        onUnpair = {
             CouiAlertDialogBuilder(this@MainActivity).setMessage(R.string.unpair_confirm)
                 .setPositiveButton(R.string.unpair) { _, _ -> app.unpair() }
                 .setNegativeButton(android.R.string.cancel, null).show()
-        })
-    }
+        },
+    )
 
-    private fun linkFirstCall(connected: Boolean): View = linkViews.card(14).apply {
+    private fun linkFirstCall(connected: Boolean): View {
         val s = app.state
         val status = s.status.takeIf { s.hasLiveStatus }
         val helper = status?.optJSONObject("helper")
@@ -2132,39 +2124,22 @@ class MainActivity : Activity() {
             !app.hasMicPermission() -> R.string.first_call_mic_permission
             else -> R.string.first_call_helper_running
         }
-        addView(label(getString(R.string.first_call_setup), bold = true))
-        defaultPhoneButton()?.let { addView(it) }
-        addView(label(getString(readiness), R.color.muted, 14f))
-        addView(label(getString(R.string.first_call_ring_instructions), size = 15f).apply {
-            setPadding(0, dp(12), 0, dp(8))
-        })
-        addView(label(getString(R.string.first_call_audio_instructions), size = 15f).apply {
-            setPadding(0, 0, 0, dp(8))
-        })
-        addView(label(getString(R.string.first_call_results), bold = true))
-        val checks = listOf(R.string.first_call_ring, R.string.first_call_hear, R.string.first_call_heard)
-        for ((index, title) in checks.withIndex()) {
-            val flag = 1 shl index
-            addView(CheckBox(this@MainActivity).apply {
-                minimumHeight = dp(48)
-                setText(title)
-                setTextColor(col(R.color.text))
-                textSize = 16f
-                isChecked = s.firstCallChecks and flag != 0
-                setOnCheckedChangeListener { _, on ->
-                    val confirmed = s.firstCallChecks
-                    s.saveFirstCallChecks(if (on) confirmed or flag else confirmed and flag.inv())
+        val roles = getSystemService(android.app.role.RoleManager::class.java)
+        val offerDialer = roles != null && roles.isRoleAvailable(android.app.role.RoleManager.ROLE_DIALER) &&
+            !roles.isRoleHeld(android.app.role.RoleManager.ROLE_DIALER)
+        return createLinkFirstCallComposeView(
+            readinessRes = readiness,
+            defaultPhoneLabel = if (offerDialer) getString(R.string.default_dialer_offer) else null,
+            onDefaultPhone = if (offerDialer) {
+                {
+                    runCatching { startActivity(roles.createRequestRoleIntent(android.app.role.RoleManager.ROLE_DIALER)) }
+                        .onFailure { android.widget.Toast.makeText(this, R.string.err_call_failed, android.widget.Toast.LENGTH_LONG).show() }
                 }
-            })
-        }
-        val allChecks = (1 shl checks.size) - 1
-        addView(label(getString(if (s.firstCallChecks == allChecks) R.string.first_call_confirmed else R.string.first_call_unconfirmed),
-            R.color.muted, 13f))
-        addView(button(getString(R.string.first_call_clear), Look.TEXT) { s.saveFirstCallChecks(0) }.apply {
-            isEnabled = s.firstCallChecks != 0
-        })
-        addView(label(getString(R.string.first_call_diagnostics_help), R.color.muted, 13f))
-        addView(button(getString(R.string.link_diagnostics), Look.TONAL) { openLinkSection(LinkSection.DIAGNOSTICS) })
+            } else null,
+            initialChecks = s.firstCallChecks,
+            onSaveChecks = { s.saveFirstCallChecks(it) },
+            onOpenDiagnostics = { openLinkSection(LinkSection.DIAGNOSTICS) },
+        )
     }
 
     private fun linkNetwork(connected: Boolean, status: String): View {
@@ -2198,48 +2173,67 @@ class MainActivity : Activity() {
         // Switches
         if (connected) {
             val net = s.net
-            val sw = phone
-            sw.addView(label(upper(getString(R.string.switches)), R.color.accent, 12f, bold = true))
             val can = net?.optJSONObject("can")
-            fun toggle(title: Int, what: String, on: Boolean?, shown: Boolean = true) {
-                if (!shown) return
-                sw.addView(Switch(this).apply {
-                    text = getString(title); textSize = 16f; setTextColor(col(R.color.text)); isChecked = on == true
-                    isEnabled = on != null && s.netPending == null
-                    setPadding(0, dp(8), 0, dp(8))
-                    setOnCheckedChangeListener { btn, v -> CouiHaptics.toggle(btn, v); if (v != on) s.setNet(what, v) }
-                })
-            }
             fun current(key: String) = net?.opt(key) as? Boolean
-            toggle(R.string.mobile_data, "data", current("data"))
-            toggle(R.string.hotspot, "hotspot", current("hotspot"), can?.optBoolean("hotspot", true) ?: true)
-            toggle(R.string.bt_tethering, "bt", current("bt"), can?.optBoolean("bt", true) ?: true)
-            toggle(R.string.airplane, "airplane", current("airplane"))
-            toggle(R.string.share_vpn, "share", current("share"))
-            if (net?.optBoolean("vpn") == true) sw.addView(label(getString(R.string.vpn_up), R.color.ok, 13f))
-            net?.optJSONObject("proxy")?.optJSONArray("addrs")?.let { a ->
-                if (net.optBoolean("share")) for (i in 0 until a.length()) a.getJSONObject(i).let { ad ->
-                    sw.addView(label("${ad.optString("kind")}: ${ad.optString("ip")}:${net.optJSONObject("proxy")?.optInt("port")}  ·  ${ad.optString("pac")}", R.color.muted, 12f).apply { setTextIsSelectable(true) })
+            val switchItems = buildList {
+                fun addToggle(title: Int, what: String, shown: Boolean = true) {
+                    if (!shown) return
+                    val cur = current(what)
+                    add(LinkSwitchItem(
+                        label = getString(title),
+                        checked = cur == true,
+                        enabled = cur != null && s.netPending == null,
+                        onToggle = { v -> if (v != cur) s.setNet(what, v) },
+                    ))
+                }
+                addToggle(R.string.mobile_data, "data")
+                addToggle(R.string.hotspot, "hotspot", can?.optBoolean("hotspot", true) ?: true)
+                addToggle(R.string.bt_tethering, "bt", can?.optBoolean("bt", true) ?: true)
+                addToggle(R.string.airplane, "airplane")
+                addToggle(R.string.share_vpn, "share")
+            }
+            val proxyLines = buildList {
+                net?.optJSONObject("proxy")?.optJSONArray("addrs")?.let { a ->
+                    if (net.optBoolean("share")) for (i in 0 until a.length()) a.getJSONObject(i).let { ad ->
+                        add("${ad.optString("kind")}: ${ad.optString("ip")}:${net.optJSONObject("proxy")?.optInt("port")}  ·  ${ad.optString("pac")}")
+                    }
                 }
             }
             val sims = liveSims
-            if (sims.size > 1 && net?.has("dataSub") == true) {
-                val dataSub = net?.optInt("dataSub", -1) ?: -1
-                sw.addView(row(label(getString(R.string.data_sim), size = 16f).weight(), *sims.map { sim ->
-                    button(sim.name.ifEmpty { getString(R.string.sim_n, sim.slot + 1) }, if (sim.sub == dataSub) Look.FILLED else Look.TONAL) { if (sim.sub != dataSub) s.setDataSim(sim.sub) }.apply { isEnabled = s.netPending == null; isSelected = sim.sub == dataSub }
-                }.toTypedArray()))
-            }
-            for (sim in sims) {
-                val mode = net?.optJSONArray("rat")?.let { a -> (0 until a.length()).map { a.getJSONObject(it) }.firstOrNull { it.optInt("slot") == sim.slot }?.optString("mode") }
-                sw.addView(row(label(getString(R.string.network_mode, sim.name.ifEmpty { getString(R.string.sim_n, sim.slot + 1) }), size = 16f).weight(),
-                    button(mode ?: "–", Look.TONAL) {
+            val dataSims = if (sims.size > 1 && net?.has("dataSub") == true) {
+                val dataSub = net.optInt("dataSub", -1)
+                sims.map { sim ->
+                    LinkDataSimItem(
+                        label = sim.name.ifEmpty { getString(R.string.sim_n, sim.slot + 1) },
+                        selected = sim.sub == dataSub,
+                        enabled = s.netPending == null,
+                        onClick = { if (sim.sub != dataSub) s.setDataSim(sim.sub) },
+                    )
+                }
+            } else emptyList()
+            val modeItems = sims.map { sim ->
+                val mode = net?.optJSONArray("rat")?.let { a ->
+                    (0 until a.length()).map { a.getJSONObject(it) }.firstOrNull { it.optInt("slot") == sim.slot }?.optString("mode")
+                }
+                LinkNetworkModeItem(
+                    label = getString(R.string.network_mode, sim.name.ifEmpty { getString(R.string.sim_n, sim.slot + 1) }),
+                    value = mode ?: "–",
+                    enabled = s.netPending == null && !mode.isNullOrBlank(),
+                    onClick = {
                         val modes = arrayOf("5G", "4G", "3G", "2G")
                         CouiAlertDialogBuilder(this).setItems(modes) { _, w -> s.setNetworkMode(sim.slot, modes[w]) }.show()
-                    }.apply { isEnabled = s.netPending == null && !mode.isNullOrBlank() }))
+                    },
+                )
             }
-            s.netPending?.let { sw.addView(label(getString(R.string.waiting_for_phone), R.color.muted, 13f)) }
-            s.netError?.let { sw.addView(label(if (it == "no_answer") getString(R.string.err_no_answer) else it, R.color.warn, 13f)) }
-
+            phone.addView(createLinkNetworkSwitchesComposeView(
+                switches = switchItems,
+                vpnUpText = if (net?.optBoolean("vpn") == true) getString(R.string.vpn_up) else null,
+                proxyLines = proxyLines,
+                dataSims = dataSims,
+                networkModes = modeItems,
+                pendingText = s.netPending?.let { getString(R.string.waiting_for_phone) },
+                errorText = s.netError?.let { if (it == "no_answer") getString(R.string.err_no_answer) else it },
+            ))
         }
 
 
@@ -2253,36 +2247,32 @@ class MainActivity : Activity() {
 
     private fun linkDiagnostics(connected: Boolean): View {
         val s = app.state
-
-        val me = linkViews.card(14)
-        me.addView(label(upper(getString(R.string.this_phone)), R.color.accent, 12f, bold = true))
         val pm = getSystemService(PowerManager::class.java)
-        if (!pm.isIgnoringBatteryOptimizations(packageName)) me.addView(button(getString(R.string.allow_background), Look.TONAL) {
-            runCatching { startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName"))) }
-        })
-        if (!app.hasLinkPermissions()) me.addView(button(getString(R.string.grant_permissions)) { askPermissions() })
-        app.link.roundTripMs?.let { me.addView(label(getString(R.string.round_trip, it), R.color.muted, 13f)) }
-        me.addView(row(
-            button(getString(R.string.report_title), Look.TONAL) { ReportUi.send(this) { ClientReport.build(app) } },
-        ))
-        me.addView(label(getString(R.string.report_hint), R.color.muted, 13f))
-        // Updates from GitHub Releases (#19), as on the Android phone: only when asked, or once a day if turned on.
-        me.addView(row(
-            *(UpdateUi.button(this, updater)?.let { t ->
-                arrayOf(button(t, Look.TONAL) { UpdateUi.onTap(this, updater, app.calls.hasCalls) })
-            } ?: emptyArray()),
-            button(UpdateUi.dailyButton(this, updater), Look.TONAL) { updater.daily = !updater.daily },
-        ))
-        UpdateUi.status(this, updater)?.let { me.addView(label(it, R.color.muted, 13f)) }
-        me.addView(row(
-            button(getString(R.string.link_log), Look.TONAL) { showLog() },
-            *(if (connected) arrayOf(button(getString(R.string.selftest), Look.TONAL) { s.runSelftest() }) else emptyArray()),
-        ))
-        s.selftest?.let { t ->
+        val selftestLines = s.selftest?.let { t ->
             val m = t.optJSONArray("methods")
-            me.addView(label((0 until (m?.length() ?: 0)).joinToString("\n") { i -> m!!.getJSONObject(i).let { "${if (it.optBoolean("ok")) "✓" else "✗"} ${it.optString("name")} ${it.optString("note")}" } }, R.color.muted, 12f))
+            (0 until (m?.length() ?: 0)).joinToString("\n") { i ->
+                m!!.getJSONObject(i).let { "${if (it.optBoolean("ok")) "✓" else "✗"} ${it.optString("name")} ${it.optString("note")}" }
+            }
         }
-        return me
+        return createLinkDiagnosticsComposeView(
+            showAllowBackground = !pm.isIgnoringBatteryOptimizations(packageName),
+            onAllowBackground = {
+                runCatching { startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName"))) }
+            },
+            showGrantPermissions = !app.hasLinkPermissions(),
+            onGrantPermissions = { askPermissions() },
+            roundTripText = app.link.roundTripMs?.let { getString(R.string.round_trip, it) },
+            onReport = { ReportUi.send(this) { ClientReport.build(app) } },
+            updateButtonText = UpdateUi.button(this, updater),
+            onUpdateTap = { UpdateUi.onTap(this, updater, app.calls.hasCalls) },
+            dailyButtonText = UpdateUi.dailyButton(this, updater),
+            onDailyToggle = { updater.daily = !updater.daily },
+            updateStatusText = UpdateUi.status(this, updater),
+            onShowLog = { showLog() },
+            showSelftest = connected,
+            onSelftest = { s.runSelftest() },
+            selftestLines = selftestLines,
+        )
     }
 
     /**
@@ -2292,59 +2282,73 @@ class MainActivity : Activity() {
      * that own screen: whether Android lets it wake the screen for an incoming call (full-screen notifications).
      */
     private fun callsCard(): View {
-        val c = linkViews.card()
-        c.addView(label(upper(getString(R.string.calls_title)), R.color.accent, 12f, bold = true))
-        defaultPhoneButton()?.let { c.addView(it) }
-        if (!app.telecom.hasPhonePermissions()) {
-            c.addView(button(getString(R.string.allow_phone_calls), Look.TONAL) { requestPermissions(app.telecom.phonePermissions, 2) })
-        }
-        if (availableLines().any { it.handle != null } || linePrefs.contains("default")) {
-            c.addView(button(getString(R.string.default_line), Look.TONAL) { pickLine("", configure = true) })
-        } else callSimRow()?.let { c.addView(it) }
+        val roles = getSystemService(android.app.role.RoleManager::class.java)
+        val offerDialer = roles != null && roles.isRoleAvailable(android.app.role.RoleManager.ROLE_DIALER) &&
+            !roles.isRoleHeld(android.app.role.RoleManager.ROLE_DIALER)
         val t = app.telecom
-        c.addView(Switch(this).apply {
-            text = getString(R.string.use_phone_app); textSize = 16f; setTextColor(col(R.color.text)); isChecked = t.usePhoneApp
-            layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(8) }
-            setOnCheckedChangeListener { btn, v ->
-                CouiHaptics.toggle(btn, v)
+        val hasLines = availableLines().any { it.handle != null } || linePrefs.contains("default")
+        val sims = app.state.sims
+        val showCallSim = !hasLines && sims.size >= 2
+        val callSimChoices = listOf<CallSimSetting>(CallSimSetting.PhoneDefault) +
+            sims.map { CallSimSetting.Sim(it.sub) } + CallSimSetting.Ask
+        fun callSimWord(s: CallSimSetting): String = when (s) {
+            CallSimSetting.PhoneDefault -> getString(R.string.call_sim_default)
+            CallSimSetting.Ask -> getString(R.string.call_sim_ask)
+            is CallSimSetting.Sim -> sims.firstOrNull { it.sub == s.sub }?.let { simLabel(it) } ?: getString(R.string.call_sim_default)
+        }
+        val currentCallSim = app.callSim.effective(sims.map { it.sub })
+        val accounts = if (t.usePhoneApp) t.phoneAccounts() else emptyList()
+        val off = accounts.filter { !it.second }
+        val (statusText, statusColorRes) = when {
+            !t.usePhoneApp -> getString(R.string.phone_app_off) to R.color.muted
+            accounts.isEmpty() -> getString(R.string.phone_app_turn_on) to R.color.warn
+            off.isEmpty() -> getString(R.string.phone_app_ready) to R.color.ok
+            off.size == accounts.size -> getString(R.string.phone_app_turn_on) to R.color.warn
+            else -> getString(R.string.phone_app_turn_on_some, off.joinToString { it.first }) to R.color.warn
+        }
+        val nm = getSystemService(android.app.NotificationManager::class.java)
+        val ownScreen = !t.usePhoneApp || accounts.none { it.second }
+        return createLinkCallsComposeView(
+            defaultPhoneLabel = if (offerDialer) getString(R.string.default_dialer_offer) else null,
+            onDefaultPhone = if (offerDialer) {
+                {
+                    runCatching { startActivity(roles.createRequestRoleIntent(android.app.role.RoleManager.ROLE_DIALER)) }
+                        .onFailure { android.widget.Toast.makeText(this, R.string.err_call_failed, android.widget.Toast.LENGTH_LONG).show() }
+                }
+            } else null,
+            showAllowPhoneCalls = !t.hasPhonePermissions(),
+            onAllowPhoneCalls = { requestPermissions(t.phonePermissions, 2) },
+            defaultLineLabel = if (hasLines) getString(R.string.default_line) else null,
+            onDefaultLine = if (hasLines) { { pickLine("", configure = true) } } else null,
+            callSimTitle = if (showCallSim) getString(R.string.call_sim) else null,
+            callSimValue = if (showCallSim) callSimWord(currentCallSim) else null,
+            callSimHelp = if (showCallSim) getString(R.string.call_sim_help) else null,
+            onCallSim = if (showCallSim) {
+                {
+                    CouiAlertDialogBuilder(this).setTitle(R.string.call_sim)
+                        .setSingleChoiceItems(callSimChoices.map(::callSimWord).toTypedArray(), callSimChoices.indexOf(currentCallSim)) { d, w ->
+                            app.callSim = callSimChoices[w]
+                            d.dismiss()
+                        }
+                        .setNegativeButton(android.R.string.cancel, null).show()
+                }
+            } else null,
+            initialUsePhoneApp = t.usePhoneApp,
+            onUsePhoneAppChanged = { v ->
                 t.usePhoneApp = v
                 if (v && !t.hasPhonePermissions()) requestPermissions(t.phonePermissions, 2)
-            }
-        })
-        if (!t.usePhoneApp) c.addView(label(getString(R.string.phone_app_off), R.color.muted, 13f))
-        else {
-            val accounts = t.phoneAccounts()
-            val off = accounts.filter { !it.second }
-            when {
-                accounts.isEmpty() -> c.addView(label(getString(R.string.phone_app_turn_on), R.color.warn, 13f))
-                off.isEmpty() -> c.addView(label(getString(R.string.phone_app_ready), R.color.ok, 13f))
-                off.size == accounts.size -> c.addView(label(getString(R.string.phone_app_turn_on), R.color.warn, 13f))
-                else -> c.addView(label(getString(R.string.phone_app_turn_on_some, off.joinToString { it.first }), R.color.warn, 13f))
-            }
-            if (off.isNotEmpty() || accounts.isEmpty())
-                c.addView(button(getString(R.string.phone_app_open_accounts), iconId = R.drawable.ic_call) { t.openCallingAccounts(this) })
-            if (!t.hasPhonePermissions()) {
-                c.addView(label(getString(R.string.phone_app_permission), R.color.muted, 13f))
-                c.addView(button(getString(R.string.allow_phone_calls), Look.OUTLINED) { requestPermissions(t.phonePermissions, 2) })
-            }
-        }
-        // Calls in this app's own screen ring through a full-screen notification: from Android 14 that wakes the screen
-        // only with "Full screen notifications" allowed for the app. Calls in the Phone app ring in the Phone app's own
-        // screen and need no such permission, so it is asked for only while calls would come to this app's own screen
-        // (the setting off, or no calling account on). Android may switch it off again when an update is installed
-        // outside the Play Store; with the Phone app in use, that no longer matters.
-        val nm = getSystemService(android.app.NotificationManager::class.java)
-        val ownScreen = !t.usePhoneApp || t.phoneAccounts().none { it.second }
-        if (Build.VERSION.SDK_INT >= 34 && ownScreen && !nm.canUseFullScreenIntent()) {
-            c.addView(label(getString(R.string.full_screen_off), R.color.warn, 13f).apply { setPadding(0, dp(10), 0, dp(2)) })
-            c.addView(button(getString(R.string.full_screen_allow), Look.OUTLINED) {
+            },
+            phoneStatusText = statusText,
+            phoneStatusColorRes = statusColorRes,
+            showOpenAccounts = t.usePhoneApp && (off.isNotEmpty() || accounts.isEmpty()),
+            onOpenAccounts = { t.openCallingAccounts(this) },
+            showPhonePermAfterSwitch = t.usePhoneApp && !t.hasPhonePermissions(),
+            showFullScreenBanner = Build.VERSION.SDK_INT >= 34 && ownScreen && !nm.canUseFullScreenIntent(),
+            onAllowFullScreen = {
                 runCatching { startActivity(Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, Uri.parse("package:$packageName"))) }
                     .recoverCatching { startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))) }
-            }.apply {
-                (layoutParams as LinearLayout.LayoutParams).topMargin = dp(8)
-            })
-        }
-        return c
+            },
+        )
     }
 
     private fun showLog() {

@@ -23,16 +23,14 @@ internal fun Activity.textSimCard(): View? {
     fun word(sub: Int?): String = sims.firstOrNull { it.sub == sub }?.let { simLabel(it) } ?: getString(R.string.call_sim_default)
     // A SIM no longer in the Android phone shows (and is used) as the phone's default; it stays stored.
     val current = app.textSim?.takeIf { s -> sims.any { it.sub == s } }
-    return card().apply {
-        addView(label(upper(getString(R.string.tab_messages)), R.color.accent, 12f, bold = true))
-        addView(row(
-            label(getString(R.string.text_sim), size = 16f).weight(),
-            button(word(current), Look.TONAL, iconId = R.drawable.ic_chat) {
-                CouiAlertDialogBuilder(this@textSimCard).setTitle(R.string.text_sim)
-                    .setSingleChoiceItems(choices.map(::word).toTypedArray(), choices.indexOf(current)) { d, w -> app.textSim = choices[w]; d.dismiss() }
-                    .setNegativeButton(android.R.string.cancel, null).show()
-            }.apply { contentDescription = getString(R.string.text_sim) + ", " + word(current) },
-        ).apply { setPadding(0, dp(8), 0, dp(4)) })
-        addView(label(getString(R.string.text_sim_help), R.color.muted, 12f))
-    }
+    return createLinkTextSimComposeView(
+        title = getString(R.string.text_sim),
+        valueText = word(current),
+        helpText = getString(R.string.text_sim_help),
+        onClick = {
+            CouiAlertDialogBuilder(this@textSimCard).setTitle(R.string.text_sim)
+                .setSingleChoiceItems(choices.map(::word).toTypedArray(), choices.indexOf(current)) { d, w -> app.textSim = choices[w]; d.dismiss() }
+                .setNegativeButton(android.R.string.cancel, null).show()
+        },
+    )
 }

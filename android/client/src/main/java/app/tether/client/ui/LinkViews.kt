@@ -3,7 +3,6 @@ package app.tether.client.ui
 import android.content.Context
 import android.graphics.Color
 import android.graphics.Typeface
-import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.view.View
 import android.widget.FrameLayout
@@ -24,10 +23,8 @@ internal class LinkViews(private val context: Context) {
     private val radius = 20
     private val gap = 10
 
-    fun shape(color: Int, radius: Int) = GradientDrawable().apply {
-        setColor(color)
-        cornerRadius = context.dp(radius).toFloat()
-    }
+    fun shape(color: Int, radius: Int): android.graphics.drawable.Drawable =
+        CouiSquircleDrawable(color = color, radiusPx = context.dp(radius).toFloat())
 
     private fun text(value: CharSequence, size: Float, color: Int = textColor, bold: Boolean = false) =
         TextView(context).apply {
