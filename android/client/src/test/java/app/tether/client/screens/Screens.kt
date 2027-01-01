@@ -109,6 +109,30 @@ object Screens {
         idle()
     }
 
+    /** Long-taps the Android view or Compose node showing [text]. */
+    fun longTap(a: Activity, text: String) {
+        val v = find(a, text)
+        if (v != null) {
+            longTap(v)
+            return
+        }
+        val nodes = composeNodes(root(a))
+        val target = nodes.firstOrNull { n -> nodeText(n).any { it == text } }
+            ?: nodes.firstOrNull { n -> nodeText(n).any { it.contains(text) } }
+            ?: run { fail("\"$text\" not on screen; it shows: ${texts(a)}"); throw AssertionError() }
+        var cur: SemanticsNode? = target
+        while (cur != null) {
+            val onLong = cur.config.getOrNull(SemanticsActions.OnLongClick)
+            if (onLong?.action != null) {
+                onLong.action!!.invoke()
+                later(TAP_SETTLE_MS)
+                return
+            }
+            cur = cur.parent
+        }
+        fail("nothing long-clickable at Compose node \"$text\"")
+    }
+
     /** Taps the Android view or Compose node showing [text]. */
     fun tap(a: Activity, text: String) {
         val v = find(a, text)
@@ -149,6 +173,32 @@ object Screens {
             val cds = n.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().map(::plain)
             cds.any { it == desc || it.startsWith(desc) }
         }
+    }
+
+    /** Long-taps the shown Android View or Compose node with content description [desc]. */
+    fun longTapDesc(a: Activity, desc: String) {
+        val v = byDesc(root(a), desc)
+        if (v != null) {
+            longTap(v)
+            return
+        }
+        val nodes = composeNodes(root(a))
+        val target = nodes.firstOrNull { n ->
+            n.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().map(::plain).any { it == desc }
+        } ?: nodes.firstOrNull { n ->
+            n.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().map(::plain).any { it.startsWith(desc) }
+        } ?: run { fail("nothing described as \"$desc\""); throw AssertionError() }
+        var cur: SemanticsNode? = target
+        while (cur != null) {
+            val onLong = cur.config.getOrNull(SemanticsActions.OnLongClick)
+            if (onLong?.action != null) {
+                onLong.action!!.invoke()
+                later(TAP_SETTLE_MS)
+                return
+            }
+            cur = cur.parent
+        }
+        fail("nothing long-clickable described as \"$desc\"")
     }
 
     /** Taps the shown Android View or Compose node with content description [desc]. */

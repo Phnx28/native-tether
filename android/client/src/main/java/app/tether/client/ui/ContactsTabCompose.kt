@@ -131,7 +131,7 @@ internal fun Context.createContactsComposeView(
     val warn = colorResource(R.color.warn)
     val fabBg = colorResource(R.color.call_green)
     val addDesc = stringResource(R.string.new_contact)
-    val fabBottomMargin = Coui.NAV_HEIGHT + Coui.NAV_MARGIN_B + 8
+    val fabBottomMargin = Coui.NAV_HEIGHT + Coui.NAV_MARGIN_B + 16
 
     Box(
         modifier = Modifier

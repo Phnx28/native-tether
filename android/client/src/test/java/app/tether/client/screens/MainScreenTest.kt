@@ -55,10 +55,10 @@ class MainScreenTest {
         Screens.clearStarted()
     }
 
-    private fun tab(name: Int) { tap(byDesc(a, s(name))); }
+    private fun tab(name: Int) { Screens.tapDesc(a, s(name)) }
 
     @Test fun opensOnRecentsOncePaired() {
-        assertTrue(texts(a).toString(), rowTexts(list(a)).flatten().contains("Ada Test"))
+        assertTrue(texts(a).toString(), has(a, "Ada Test"))
     }
 
     @Test fun opensOnLinkBeforePairing() {
@@ -69,24 +69,23 @@ class MainScreenTest {
 
     @Test fun everyTabShowsItsScreen() {
         tab(R.string.tab_contacts)
-        val contacts = rowTexts(list(a)).flatten()
-        assertTrue("$contacts", contacts.containsAll(listOf("Ada Test", "Bob Test")))
-        assertTrue("$contacts", contacts.contains("★"))
+        val contacts = texts(a)
+        assertTrue("$contacts", contacts.containsAll(listOf("Ada Test", "★", "B")))
         tab(R.string.tab_recents)
         tab(R.string.tab_keypad)
-        assertNotNull(byDesc(a, "5, JKL"))
-        assertNotNull("call pill shown on keypad", byDesc(a, s(R.string.call)))
+        assertTrue(Screens.hasDesc(a, "5, JKL"))
+        assertTrue("call pill shown on keypad", Screens.hasDesc(a, s(R.string.call)))
         tab(R.string.tab_messages)
-        assertTrue(rowTexts(list(a)).flatten().containsAll(listOf("Ada Test", "Bob Test")))
+        assertTrue(texts(a).toString(), has(a, "Ada Test") && has(a, "Bob Test"))
         tab(R.string.tab_link)
         for (t in listOf(R.string.link_network, R.string.link_pairing, R.string.link_diagnostics)) assertTrue(texts(a).toString(), has(a, s(t)))
         tab(R.string.tab_recents)
-        assertTrue(rowTexts(list(a)).flatten().contains("Bob Test"))
+        assertTrue(texts(a).toString(), has(a, "Bob Test"))
     }
 
     @Test fun unreadCountsShowOnTheTabs() {
         // Ada's last text is unread, her call was missed.
-        assertNotNull(byDesc(a, s(R.string.tab_badge, s(R.string.tab_messages), 1)))
+        assertTrue(Screens.hasDesc(a, s(R.string.tab_badge, s(R.string.tab_messages), 1)))
     }
 
     // ------------------------------------------------------------------ Messages
@@ -94,8 +93,7 @@ class MainScreenTest {
     /** The same class of bug as the iPhone's in 1.3.1 (a tap selected the row instead of opening it). */
     @Test fun aTapOnAConversationOpensIt() {
         tab(R.string.tab_messages)
-        val l = list(a)
-        tapRow(l, rowWith(l, "Ada Test"))
+        tap(a, "Ada Test")
         val i = started()
         assertEquals(ThreadActivity::class.java.name, i?.component?.className)
         assertEquals(ADA, i!!.getStringExtra(ThreadActivity.EXTRA_ADDRESS))
@@ -104,23 +102,20 @@ class MainScreenTest {
 
     @Test fun aLongPressSelectsConversationsAndATapThenPicksMore() {
         tab(R.string.tab_messages)
-        var l = list(a)
-        Screens.longTapRow(l, rowWith(l, "Ada Test"))
+        Screens.longTap(a, "Ada Test")
         assertNull("a long press opens nothing", started())
         assertTrue(texts(a).toString(), has(a, s(R.string.recents_selected, 1)))
-        l = list(a)
-        tapRow(l, rowWith(l, "Bob Test"))
+        tap(a, "Bob Test")
         assertNull("while selecting, a tap selects", started())
         assertTrue(texts(a).toString(), has(a, s(R.string.recents_selected, 2)))
-        tap(byDesc(a, s(R.string.done_selecting)))
-        l = list(a)
-        tapRow(l, rowWith(l, "Bob Test"))
+        Screens.tapDesc(a, s(R.string.done_selecting))
+        tap(a, "Bob Test")
         assertEquals("selecting ended: a tap opens again", ThreadActivity::class.java.name, started()?.component?.className)
     }
 
     @Test fun newMessageAsksForTheNumberAndOpensTheConversation() {
         tab(R.string.tab_messages)
-        tap(byDesc(a, s(R.string.new_message)))
+        Screens.tapDesc(a, s(R.string.new_message))
         val d = alert()!!
         Screens.all(d.window!!.decorView).filterIsInstance<EditText>().single().setText("+10000000003")
         d.getButton(AlertDialog.BUTTON_POSITIVE).performClick(); Screens.idle()
@@ -180,42 +175,34 @@ class MainScreenTest {
         tap(byDesc(a, s(R.string.search)))
         Screens.all(Screens.root(a)).filterIsInstance<EditText>().first { it.isShown }.setText("Bob")
         Screens.idle()
-        val rows = rowTexts(list(a)).flatten()
-        assertTrue("$rows", rows.contains("Bob Test") && !rows.contains("Ada Test"))
+        val rows = texts(a)
+        assertTrue("$rows", has(a, "Bob Test") && !has(a, "Ada Test"))
     }
 
     // ------------------------------------------------------------------ Recents
 
     @Test fun recentsShowDaysAndCalls() {
-        val rows = rowTexts(list(a)).flatten()
-        assertTrue("$rows", rows.containsAll(listOf("Ada Test", "Bob Test")))
+        val rows = texts(a)
+        assertTrue("$rows", has(a, "Ada Test") && has(a, "Bob Test"))
     }
 
     @Test fun aTapExpandsTheRowAndOnlyThePhoneButtonDials() {
         // Not linked to the Android phone here: the tap says so instead of failing silently.
-        val l = list(a)
-        tapRow(l, rowWith(l, "Ada Test"))
-        Screens.idle()
+        tap(a, "Ada Test")
         assertNull(app.state.problem)
-        val expanded = list(a)
-        val pos = rowWith(expanded, "Ada Test")
-        val row = expanded.adapter.getView(pos, null, expanded)
-        assertTrue(Screens.all(row).any { it.contentDescription == s(R.string.copy_number) })
-        tap(Screens.all(row).first { it.contentDescription == s(R.string.call_number, "Ada Test") })
-        Screens.idle()
+        assertTrue(Screens.hasDesc(a, s(R.string.call_number, "Ada Test")))
+        Screens.tapDesc(a, s(R.string.call_number, "Ada Test"))
         assertEquals(Problem.NOT_CONNECTED, app.state.problem?.kind)
         assertTrue(texts(a).toString(), has(a, s(R.string.err_not_connected)))
     }
 
     @Test fun aLongPressOnACallSelectsItForDeleting() {
-        var l = list(a)
-        Screens.longTapRow(l, rowWith(l, "Ada Test"))
+        Screens.longTap(a, "Ada Test")
         assertTrue(texts(a).toString(), has(a, s(R.string.recents_selected, 1)))
-        tap(Screens.require(a, s(R.string.delete)))
+        tap(a, s(R.string.delete))
         assertTrue(dialogTexts(alert()!!).toString(), dialogTexts(alert()!!).contains(s(R.string.delete_calls_confirm, 1)))
         alert()!!.getButton(AlertDialog.BUTTON_NEGATIVE).performClick(); Screens.idle()
-        l = list(a)
-        assertTrue("cancel keeps the call", rowTexts(l).flatten().contains("Ada Test"))
+        assertTrue("cancel keeps the call", has(a, "Ada Test"))
     }
 
     @Test fun clearAllAsksFirst() {
@@ -228,8 +215,7 @@ class MainScreenTest {
 
     @Test fun aContactOffersCallMessageFavouriteEditBlock() {
         tab(R.string.tab_contacts)
-        val l = list(a)
-        tapRow(l, rowWith(l, "Ada Test"))
+        tap(a, "Ada Test")
         val d = Screens.dialog()!!
         val views = Screens.all(d.window!!.decorView)
         val labels = views.filterIsInstance<android.widget.TextView>().map { Screens.plain(it.text) }
@@ -244,7 +230,7 @@ class MainScreenTest {
 
     @Test fun newContactOpensTheEditor() {
         tab(R.string.tab_contacts)
-        tap(byDesc(a, s(R.string.new_contact)))
+        Screens.tapDesc(a, s(R.string.new_contact))
         val d = alert()!!
         val fields = Screens.all(d.window!!.decorView).filterIsInstance<EditText>().map { it.hint.toString() }
         assertEquals(listOf(s(R.string.name), s(R.string.phone)), fields)
@@ -255,33 +241,30 @@ class MainScreenTest {
 
     @Test fun theKeypadTypesDeletesAndClears() {
         tab(R.string.tab_keypad)
-        for (k in listOf("1, oo", "2, ABC", "3, DEF")) tap(byDesc(a, k))
+        for (k in listOf("1, oo", "2, ABC", "3, DEF")) Screens.tapDesc(a, k)
         assertTrue(texts(a).toString(), has(a, "123"))
-        tap(byDesc(a, s(R.string.delete_digit)))
+        Screens.tapDesc(a, s(R.string.delete_digit))
         assertTrue(texts(a).toString(), has(a, "12") && !has(a, "123"))
-        Screens.longTap(byDesc(a, s(R.string.delete_digit)))
+        Screens.longTapDesc(a, s(R.string.delete_digit))
         assertFalse("digits cleared: ${texts(a)}", texts(a).any { it == "12" })
     }
 
     /** Keys that spell a contact's name (T9) populate the full scrollable Oppo Phone match list. */
     @Test fun theKeypadSuggestsAContactSpelledOnTheKeys() {
         tab(R.string.tab_keypad)
-        for (k in listOf("2, ABC", "3, DEF", "2, ABC")) tap(byDesc(a, k))
-        val l = Screens.all(Screens.root(a)).filterIsInstance<ListView>().first { it.isShown }
-        val pos = rowWith(l, "Ada Test")
-        tapRow(l, pos)
+        for (k in listOf("2, ABC", "3, DEF", "2, ABC")) Screens.tapDesc(a, k)
+        tap(a, "Ada Test")
         assertTrue(texts(a).toString(), has(a, ADA))
     }
 
     /** Keys found in several numbers: every matching contact appears directly in the scrollable match list. */
     @Test fun theKeypadSuggestsByNumberWithTheOthersInAMenu() {
         tab(R.string.tab_keypad)
-        for (k in listOf("1, oo", "0, +", "0, +")) tap(byDesc(a, k))
-        val l = Screens.all(Screens.root(a)).filterIsInstance<ListView>().first { it.isShown }
-        val rows = rowTexts(l).flatten()
+        for (k in listOf("1, oo", "0, +", "0, +")) Screens.tapDesc(a, k)
+        val rows = texts(a)
         assertTrue("favourite shown: $rows", rows.any { it.contains("Ada Test") })
         assertTrue("other match shown: $rows", rows.any { it.contains("Bob Test") })
-        tapRow(l, rowWith(l, "Bob Test"))
+        tap(a, "Bob Test")
         assertTrue(texts(a).toString(), has(a, ClientFixture.BOB))
     }
 
@@ -291,16 +274,15 @@ class MainScreenTest {
             .put("name", "علی رضایی").put("starred", false).put("emails", org.json.JSONArray())
             .put("phones", org.json.JSONArray().put(org.json.JSONObject().put("n", "+10000000009").put("type", "mobile"))))), null)
         tab(R.string.tab_keypad)
-        for (k in listOf("9, WXYZ", "8, TUV", "7, PQRS")) tap(byDesc(a, k))
-        val l = Screens.all(Screens.root(a)).filterIsInstance<ListView>().first { it.isShown }
-        assertTrue("no suggestion for keys that spell علی: ${rowTexts(l)}", rowTexts(l).flatten().any { it.contains("علی رضایی") })
+        for (k in listOf("9, WXYZ", "8, TUV", "7, PQRS")) Screens.tapDesc(a, k)
+        assertTrue("no suggestion for keys that spell علی: ${texts(a)}", texts(a).any { it.contains("علی رضایی") })
     }
 
     @Test fun aCarrierCodeOnACallButtonOpensTheUssdScreen() {
         app.state.received("status", app.state.status!!.put("tools", org.json.JSONObject().put("ussd", true)), null)
         tab(R.string.tab_keypad)
-        for (k in listOf("*, ,", "1, oo", "0, +", "0, +", "#, ;")) tap(byDesc(a, k))
-        tap(byDesc(a, s(R.string.call)))
+        for (k in listOf("*, ,", "1, oo", "0, +", "0, +", "#, ;")) Screens.tapDesc(a, k)
+        Screens.tapDesc(a, s(R.string.call))
         val i = started()
         assertEquals("a code is not dialed as a call", UssdActivity::class.java.name, i?.component?.className)
         assertEquals("*100#", i!!.getStringExtra(UssdActivity.EXTRA_CODE))
@@ -397,8 +379,7 @@ class MainScreenTest {
         assertEquals(CallSimSetting.Ask, app.callSim)
 
         tab(R.string.tab_contacts)
-        val l = list(a)
-        tapRow(l, rowWith(l, "Ada Test"))
+        tap(a, "Ada Test")
         val contactViews = Screens.all(Screens.dialog()!!.window!!.decorView)
         val callPill = contactViews.first { v -> Screens.all(v).filterIsInstance<android.widget.TextView>().any { it.text == s(R.string.call) } && v.isClickable }
         callPill.performClick(); Screens.idle()

@@ -139,14 +139,32 @@ class MainActivity : Activity() {
         stage.addView(navBlurView, FrameLayout.LayoutParams(-1, dp(56), Gravity.BOTTOM).apply {
             setMargins(dp(Coui.NAV_MARGIN_H), 0, dp(Coui.NAV_MARGIN_H), dp(Coui.NAV_MARGIN_B))
         })
-        val bar = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL; isBaselineAligned = false
+        val bar = FrameLayout(this).apply {
             minimumHeight = dp(56)
-            setPadding(dp(8), 0, dp(8), 0)
-            background = couiGlassNavDrawable(28)
             elevation = dp(14).toFloat()
             OplusGlass.applyEdge(this, edgeType = 1, edgeWidthDp = 1.6f, edgeAlpha = 0.14f)
         }
+        val composeNav = couiComposeView {
+            val selected = navSelectedTab.intValue
+            val missed = navMissedCount.intValue
+            val unread = navUnreadTotal.intValue
+            val items = TAB_NAMES.mapIndexed { i, name ->
+                val label = getString(name)
+                val badge = when (i) {
+                    TAB_RECENTS -> missed
+                    TAB_MESSAGES -> unread
+                    else -> 0
+                }
+                val desc = if (badge > 0) getString(R.string.tab_badge, label, badge) else label
+                NavTabItem(iconRes = TAB_ICONS[i], label = label, badgeCount = badge, contentDescription = desc)
+            }
+            TetherBottomNavBar(
+                tabs = items,
+                selectedIndex = selected,
+                onSelect = { select(it) },
+            )
+        }
+        bar.addView(composeNav, FrameLayout.LayoutParams(-1, -1))
         navBar = bar
         bar.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
             if (bar.height > 0 && navBlurView.layoutParams?.height != bar.height) {
@@ -156,13 +174,8 @@ class MainActivity : Activity() {
             }
             scheduleNavBlur()
         }
-        TAB_NAMES.forEachIndexed { i, name ->
-            val t = TabView(this, TAB_ICONS[i], getString(name)) { select(i) }
-            tabs += t
-            bar.addView(t, LinearLayout.LayoutParams(0, -2, 1f))
-        }
         stage.addView(bar, FrameLayout.LayoutParams(-1, dp(56), Gravity.BOTTOM).apply {
-            setMargins(dp(Coui.NAV_MARGIN_H), 0, dp(Coui.NAV_MARGIN_H), dp(Coui.NAV_MARGIN_B))
+            bottomMargin = dp(Coui.NAV_MARGIN_B)
         })
         stage.viewTreeObserver.addOnScrollChangedListener { scheduleNavBlur() }
         root.addView(stage, LinearLayout.LayoutParams(-1, 0, 1f))
@@ -281,7 +294,7 @@ class MainActivity : Activity() {
                 ) { next ->
                     callFilter = next; expandedRecent = null; picked = null; listTab = -1; render()
                 }
-                headerControls.addView(seg, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dp(12) })
+                headerControls.addView(seg, LinearLayout.LayoutParams(-2, -2))
                 headerControls.addView(couiCircleIcon(R.drawable.ic_search_oppo, getString(R.string.search)) {
                     searchOpen = !searchOpen; if (!searchOpen) query = ""; listTab = -1; render()
                 })
@@ -371,12 +384,9 @@ class MainActivity : Activity() {
         }
         status.setTextColor(col(if (app.linkState == BleCentral.State.CONNECTED) R.color.ok else R.color.muted))
         status.visibility = if (tab == TAB_LINK) View.GONE else View.VISIBLE
-        tabs.forEachIndexed { i, t ->
-            t.update(
-                selected = i == tab,
-                badge = when (i) { TAB_RECENTS -> s.missedCount; TAB_MESSAGES -> s.unreadTotal; else -> 0 },
-            )
-        }
+        navSelectedTab.intValue = tab
+        navMissedCount.intValue = s.missedCount
+        navUnreadTotal.intValue = s.unreadTotal
         renderBanner()
         when (tab) {
             TAB_RECENTS -> if (keypadOpen) keypad() else recents()
@@ -564,82 +574,134 @@ class MainActivity : Activity() {
     private fun recents() {
         val s = app.state
         val calls = s.recents.filter { (callFilter == 0 || it.type == callFilter) && Search.matches(query, listOfNotNull(it.name, s.name(it.num)), listOf(it.num)) }
-        // Flat ColorOS 17 Phone call log: grouped consecutive calls without bulky day card headers.
-        val items = RecentsLayout.build(calls, ::dayStart).filterIsInstance<RecentsLayout.Item.Line>()
-        if (picked != null) { val have = s.recents.mapTo(HashSet()) { it.id }; picked!!.retainAll(have) }
-        listScreen(if (searchOpen || query.isNotEmpty()) getString(R.string.search) else null, null, Rows(items) { item ->
-            recentLine(item, last = item === items.lastOrNull())
-        }, onLong = { pos ->
-            if (picked == null) { picked = LinkedHashSet(); togglePick(items, pos) } else togglePick(items, pos)
-        }) { pos ->
-            if (picked != null) togglePick(items, pos)
-            else items.getOrNull(pos)?.newest?.let { c ->
-                expandedRecent = if (expandedRecent == c.id) null else c.id
-                render()
-            }
+        val lines = RecentsLayout.build(calls, ::dayStart).filterIsInstance<RecentsLayout.Item.Line>()
+        if (picked != null) {
+            val have = s.recents.mapTo(HashSet()) { it.id }
+            picked!!.retainAll(have)
         }
-        val frame = listFrame ?: return
-        keypadShortcut?.let { if (it.parent === frame) frame.removeView(it) }
+        val byKey = lines.associateBy { it.newest.id.toString() }
+        val items = lines.map { item ->
+            val c = item.newest
+            val who = s.name(c.num) ?: c.name ?: app.format(c.num)
+            val sim = s.sims.takeIf { it.size > 1 }?.firstOrNull { it.sub == c.sub }?.let { it.name.ifEmpty { getString(R.string.sim_n, it.slot + 1) } }
+            val time = android.text.format.DateUtils.formatDateTime(this, c.date, android.text.format.DateUtils.FORMAT_SHOW_TIME)
+            val isMissed = c.type == 3 || c.type == 5
+            val isSel = picked != null && item.calls.any { it.id in picked!! }
+            RecentRowItem(
+                key = c.id.toString(),
+                dayLabel = scheduleDay(item.day),
+                name = who,
+                number = c.num,
+                count = item.calls.size,
+                timeText = time,
+                type = c.type.toString(),
+                simLabel = sim,
+                isMissed = isMissed,
+                isSelected = isSel,
+                isExpanded = picked == null && expandedRecent == c.id,
+            )
+        }
+        list = null
+        listTab = TAB_RECENTS
+        content.removeAllViews()
         keypadShortcut = null
-        frame.findViewWithTag<View>("recent.empty")?.let { frame.removeView(it) }
-        if (items.isEmpty()) frame.addView(label(getString(R.string.recent_empty), R.color.muted, 16f).apply {
-            tag = "recent.empty"
-        }, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
-        list?.selector = android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT)
-        if (picked == null) {
-            val dialFab = ButtonFrame(this).apply {
-                tag = "recents.keypad.fab"
-                val fill = couiGreenCallDrawable(28)
-                background = android.graphics.drawable.RippleDrawable(
-                    rippleColor(R.color.on_accent), fill,
-                    GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(col(android.R.color.white)) },
-                )
-                elevation = dp(10).toFloat()
-                addView(
-                    android.widget.ImageView(context).apply { setImageDrawable(icon(R.drawable.ic_dialpad, R.color.on_accent, 26)) },
-                    FrameLayout.LayoutParams(dp(26), dp(26), Gravity.CENTER),
-                )
-                contentDescription = getString(R.string.tab_keypad)
-                isClickable = true; isFocusable = true
-                setOnClickListener { openKeypad() }
-                CouiMotion.attachIrisPress(this)
+        val wrap = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(col(R.color.background))
+        }
+        if (searchOpen || query.isNotEmpty()) {
+            val field = EditText(this).apply {
+                hint = getString(R.string.search)
+                setText(query)
+                setSelection(query.length)
+                textSize = 16f
+                setTextColor(col(R.color.text))
+                setHintTextColor(col(R.color.muted))
+                background = couiSurface(R.color.chip_unselected_bg, 20)
+                setPadding(dp(16), dp(8), dp(16), dp(8))
+                isSingleLine = true
+                addTextChangedListener(object : TextWatcher {
+                    override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+                    override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+                    override fun afterTextChanged(e: Editable?) {
+                        val next = e?.toString().orEmpty()
+                        if (next != query) {
+                            query = next
+                            recents()
+                        }
+                    }
+                })
             }
-            frame.addView(dialFab, FrameLayout.LayoutParams(dp(56), dp(56), Gravity.END or Gravity.BOTTOM).apply {
-                marginEnd = dp(18); bottomMargin = dp(Coui.NAV_HEIGHT + Coui.NAV_MARGIN_B + 16)
-            })
-            keypadShortcut = dialFab
-            var fabVisible = true
-            var lastFirst = list?.firstVisiblePosition ?: 0
-            var lastTop = list?.getChildAt(0)?.top ?: 0
-            val hideOffset = dp(96).toFloat()
-            list?.setOnScrollListener(object : android.widget.AbsListView.OnScrollListener {
-                override fun onScrollStateChanged(v: android.widget.AbsListView, state: Int) {
-                    if (state == android.widget.AbsListView.OnScrollListener.SCROLL_STATE_IDLE) {
-                        lastFirst = v.firstVisiblePosition
-                        lastTop = v.getChildAt(0)?.top ?: 0
-                    }
-                }
-                override fun onScroll(v: android.widget.AbsListView, first: Int, visible: Int, total: Int) {
-                    val top = v.getChildAt(0)?.top ?: 0
-                    if (first == 0 && top >= 0) {
-                        if (!fabVisible) { fabVisible = true; dialFab.isEnabled = true; dialFab.animate().translationY(0f).alpha(1f).setDuration(Coui.ANIM_SHEET_MS).setInterpolator(Coui.EASE_PATH).start() }
-                        lastFirst = first; lastTop = top
-                        return
-                    }
-                    val goingDown = first > lastFirst || (first == lastFirst && lastTop - top > dp(6))
-                    val goingUp = first < lastFirst || (first == lastFirst && top - lastTop > dp(6))
-                    if (goingDown && fabVisible) {
-                        fabVisible = false; dialFab.isEnabled = false
-                        dialFab.animate().translationY(hideOffset).alpha(0f).setDuration(Coui.ANIM_SHEET_MS).setInterpolator(Coui.EASE_PATH).start()
-                    } else if (goingUp && !fabVisible) {
-                        fabVisible = true; dialFab.isEnabled = true
-                        dialFab.animate().translationY(0f).alpha(1f).setDuration(Coui.ANIM_SHEET_MS).setInterpolator(Coui.EASE_PATH).start()
-                    }
-                    if (goingDown || goingUp) { lastFirst = first; lastTop = top }
-                }
+            wrap.addView(field, LinearLayout.LayoutParams(MATCH_PARENT, dp(Coui.SEARCH_HEIGHT)).apply {
+                setMargins(dp(16), dp(8), dp(16), dp(4))
             })
         }
-        selectionBar(items)
+        val composeRecents = createRecentsComposeView(
+            items = items,
+            picking = picked != null,
+            selectedCount = picked?.size ?: 0,
+            emptyText = getString(R.string.recent_empty),
+            onRowClick = { row ->
+                val item = byKey[row.key] ?: return@createRecentsComposeView
+                val p = picked
+                if (p != null) {
+                    val ids = item.calls.map { it.id }
+                    if (ids.all { it in p }) p.removeAll(ids.toSet()) else p.addAll(ids)
+                    recents()
+                } else {
+                    expandedRecent = if (expandedRecent == item.newest.id) null else item.newest.id
+                    recents()
+                }
+            },
+            onRowLongClick = { row ->
+                val item = byKey[row.key] ?: return@createRecentsComposeView
+                val p = picked ?: LinkedHashSet<Long>().also { picked = it; watchBack(true) }
+                val ids = item.calls.map { it.id }
+                if (ids.all { it in p }) p.removeAll(ids.toSet()) else p.addAll(ids)
+                recents()
+            },
+            onCall = { row ->
+                val c = byKey[row.key]?.newest ?: return@createRecentsComposeView
+                if (c.sub == null || s.sims.none { it.sub == c.sub } || linePrefs.all.isNotEmpty() || availableLines().any { it.handle != null }) {
+                    callChoosingSim(c.num)
+                } else {
+                    app.dial(c.num, c.sub)
+                }
+            },
+            onMessage = { row ->
+                val c = byKey[row.key]?.newest ?: return@createRecentsComposeView
+                openThread(c.num)
+            },
+            onInfo = { row ->
+                val c = byKey[row.key]?.newest ?: return@createRecentsComposeView
+                recentMenu(c)
+            },
+            onCancelPick = {
+                picked = null
+                watchBack(false)
+                recents()
+            },
+            onDeletePicked = {
+                val ids = picked?.toList().orEmpty()
+                if (ids.isEmpty()) return@createRecentsComposeView
+                CouiAlertDialogBuilder(this).setMessage(getString(R.string.delete_calls_confirm, ids.size))
+                    .setPositiveButton(R.string.delete) { _, _ ->
+                        s.deleteRecents(ids)
+                        picked = null
+                        watchBack(false)
+                        recents()
+                    }
+                    .setNegativeButton(android.R.string.cancel, null).show()
+            },
+            onClearAll = {
+                CouiAlertDialogBuilder(this).setMessage(R.string.clear_recents_confirm)
+                    .setPositiveButton(R.string.clear_all) { _, _ -> s.clearRecents() }
+                    .setNegativeButton(android.R.string.cancel, null).show()
+            },
+            onOpenKeypad = { openKeypad() },
+        )
+        wrap.addView(composeRecents, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+        content.addView(wrap, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
     }
 
     /**
@@ -889,85 +951,77 @@ class MainActivity : Activity() {
     private fun contacts() {
         val s = app.state
         val all = s.contacts.filter { Search.matches(query, listOf(it.name), it.phones.map { p -> p.n }) }
-        val favs = if (query.isBlank()) all.filter { it.starred } else emptyList()
-        val items = ArrayList<Any>()
-        val letterPos = LinkedHashMap<String, Int>()
-        if (favs.isNotEmpty()) {
-            letterPos["☆"] = items.size
-            items += "★"
-            items.addAll(favs)
-        }
-        val sorted = all.sortedBy { it.name.lowercase() }
-        var lastLetter = ""
-        for (c in sorted) {
-            val ch = c.name.trim().firstOrNull()?.uppercaseChar()?.let { if (it.isLetter()) it.toString() else "#" } ?: "#"
-            if (query.isBlank() && ch != lastLetter) {
-                lastLetter = ch
-                if (ch !in letterPos) letterPos[ch] = items.size
-                items += ch
-            }
-            items += c
-        }
-        // Flat ColorOS 17 Contacts list: star icon for favourites, clean single-letter headers, no inline clutter.
-        val fabBottomMargin = Coui.NAV_HEIGHT + Coui.NAV_MARGIN_B + 8
-        listScreen(if (searchOpen || query.isNotEmpty()) getString(R.string.search) else null, null, Rows(items) { it ->
-            if (it is String) {
-                if (it == "★") label("★", R.color.warn, 15f, bold = true).apply {
-                    setPadding(dp(18), dp(14), dp(24), dp(6))
-                } else label(it, R.color.muted, 13f, bold = true).apply {
-                    setPadding(dp(18), dp(14), dp(24), dp(4))
-                }
-            } else {
-                val c = it as Contact
-                LinearLayout(this).apply {
-                    orientation = LinearLayout.VERTICAL
-                    addView(LinearLayout(context).apply {
-                        orientation = LinearLayout.HORIZONTAL
-                        isBaselineAligned = false
-                        gravity = Gravity.CENTER_VERTICAL
-                        setPadding(dp(18), dp(9), dp(26), dp(9))
-                        minimumHeight = dp(Coui.CONTACT_ROW_HEIGHT)
-                        addView(avatar(c.name, c.photo, 44))
-                        addView(label(c.name, R.color.text, 17f, bold = false).apply {
-                            setSingleLine(); ellipsize = android.text.TextUtils.TruncateAt.END
-                        }, LinearLayout.LayoutParams(0, -2, 1f))
-                    })
-                    addView(View(context).apply { setBackgroundColor(col(R.color.divider)) },
-                        LinearLayout.LayoutParams(-1, 1).apply { marginStart = dp(18 + 44 + 14); marginEnd = dp(24) })
+        val byId = all.associateBy { it.id }
+        val items = buildList {
+            if (query.isBlank()) {
+                all.filter { it.starred }.forEach { c ->
+                    add(ContactRowItem(
+                        id = "fav_${c.id}",
+                        section = "★",
+                        name = c.name,
+                        subtitle = c.phones.firstOrNull()?.n?.let { app.format(it) },
+                        isStarred = true,
+                    ))
                 }
             }
-        }, bottomPadding = fabBottomMargin + 56 + 8) { pos -> (items[pos] as? Contact)?.let { contactMenu(it) } }
-        val frame = listFrame ?: return
-        frame.findViewWithTag<View>("contacts.empty")?.let { frame.removeView(it) }
-        if (items.isEmpty()) frame.addView(label(getString(R.string.contacts_empty), R.color.muted, 16f).apply {
-            tag = "contacts.empty"
-        }, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
-        azRailView?.let { if (it.parent === frame) frame.removeView(it) }
-        val bubble = azBubbleView?.takeIf { it.parent === frame } ?: couiAzBubble().also {
-            azBubbleView = it
-            frame.addView(it, FrameLayout.LayoutParams(dp(72), dp(72), Gravity.CENTER))
-        }
-        val railLetters = letterPos.keys.toList()
-        if (railLetters.size > 1) {
-            val rail = couiAzRail(railLetters, bubble) { ch ->
-                letterPos[ch]?.let { idx -> list?.setSelectionFromTop(idx, 0) }
+            all.sortedBy { it.name.lowercase() }.forEach { c ->
+                val ch = c.name.trim().firstOrNull()?.uppercaseChar()?.let { if (it.isLetter()) it.toString() else "#" } ?: "#"
+                add(ContactRowItem(
+                    id = c.id.toString(),
+                    section = if (query.isBlank()) ch else " ",
+                    name = c.name,
+                    subtitle = c.phones.firstOrNull()?.n?.let { app.format(it) },
+                    isStarred = c.starred,
+                ))
             }
-            azRailView = rail
-            frame.addView(rail, FrameLayout.LayoutParams(dp(20), -1, Gravity.END or Gravity.CENTER_VERTICAL).apply {
-                topMargin = dp(6); bottomMargin = dp(Coui.NAV_HEIGHT + Coui.NAV_MARGIN_B + 74)
-            })
-        } else azRailView = null
-        // Floating Oppo Green '+' button on Contacts (exact match to Image 4).
-        contactsFab?.let { if (it.parent === frame) frame.removeView(it) }
-        contactsFab = fab(R.drawable.ic_add_oppo, getString(R.string.new_contact), colorId = R.color.call_green, sizeDp = 56) {
-            editContact(null)
-        }.apply {
-            // Contacts scene dialer: green #ff00bd13, no elevation, 8dp above nav / 16dp end gap.
-            elevation = 0f
-            frame.addView(this, FrameLayout.LayoutParams(dp(56), dp(56), Gravity.END or Gravity.BOTTOM).apply {
-                marginEnd = dp(16); bottomMargin = dp(fabBottomMargin)
+        }
+        list = null
+        listTab = TAB_CONTACTS
+        content.removeAllViews()
+        azRailView = null
+        contactsFab = null
+        val wrap = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(col(R.color.background))
+        }
+        if (searchOpen || query.isNotEmpty()) {
+            val field = EditText(this).apply {
+                hint = getString(R.string.search)
+                setText(query)
+                setSelection(query.length)
+                textSize = 16f
+                setTextColor(col(R.color.text))
+                setHintTextColor(col(R.color.muted))
+                background = couiSurface(R.color.chip_unselected_bg, 20)
+                setPadding(dp(16), dp(8), dp(16), dp(8))
+                isSingleLine = true
+                addTextChangedListener(object : TextWatcher {
+                    override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+                    override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+                    override fun afterTextChanged(e: Editable?) {
+                        val next = e?.toString().orEmpty()
+                        if (next != query) {
+                            query = next
+                            contacts()
+                        }
+                    }
+                })
+            }
+            wrap.addView(field, LinearLayout.LayoutParams(MATCH_PARENT, dp(Coui.SEARCH_HEIGHT)).apply {
+                setMargins(dp(16), dp(8), dp(16), dp(4))
             })
         }
+        val composeContacts = createContactsComposeView(
+            items = items,
+            emptyText = getString(R.string.contacts_empty),
+            onContactClick = { row ->
+                val rawId = row.id.removePrefix("fav_").toLongOrNull() ?: return@createContactsComposeView
+                byId[rawId]?.let { contactMenu(it) }
+            },
+            onAddContact = { editContact(null) },
+        )
+        wrap.addView(composeContacts, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+        content.addView(wrap, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
     }
 
     /** Full-screen ColorOS 17 Contact Detail page (img 3): glass header, avatar, 3 glass pills, grouped card. */
@@ -1118,7 +1172,10 @@ class MainActivity : Activity() {
     private lateinit var keypadList: ListView
     private lateinit var keypadBlurView: android.widget.ImageView
     private lateinit var navBlurView: android.widget.ImageView
-    private lateinit var navBar: LinearLayout
+    private lateinit var navBar: FrameLayout
+    private val navSelectedTab = androidx.compose.runtime.mutableIntStateOf(0)
+    private val navMissedCount = androidx.compose.runtime.mutableIntStateOf(0)
+    private val navUnreadTotal = androidx.compose.runtime.mutableIntStateOf(0)
     private lateinit var keypadSheet: LinearLayout
     private lateinit var keypadTypedWrap: LinearLayout
     private lateinit var keypadNumber: TextView
@@ -1145,16 +1202,49 @@ class MainActivity : Activity() {
      * - Typing: header disappears, huge centered digits + live T9/number match list replace Calls (Images 2 & 3).
      */
     private fun keypad() {
-        list = null; listTab = -1
-        if (keypadRoot?.parent == null) {
-            content.removeAllViews()
-            content.addView(buildKeypad().also { keypadRoot = it })
-            if (::keypadSheet.isInitialized) {
-                keypadSheet.translationY = (keypadSheet.height.takeIf { it > 0 } ?: dp(420)).toFloat()
-                CouiMotion.springTranslationY(keypadSheet, 0f, CouiMotion.SHEET_SOFT)
-            }
-        }
-        updateKeypad()
+        list = null
+        listTab = -1
+        content.removeAllViews()
+        val s = app.state
+        val composeKp = createKeypadSheetComposeView(
+            initialDigits = number.toString(),
+            matchesFor = { d ->
+                number = StringBuilder(d)
+                if (d.isBlank()) {
+                    emptyList()
+                } else {
+                    keypadIndexFor(s.contacts).suggestions(d).take(40).map { m ->
+                        KeypadMatchItem(
+                            name = m.name,
+                            number = m.number,
+                            otherCount = 0,
+                        )
+                    }
+                }
+            },
+            onMatchClick = { m ->
+                number = StringBuilder(dialable(m.number))
+                keypad()
+            },
+            onMatchMore = { m ->
+                val c = s.contacts.firstOrNull { it.name == m.name }
+                if (c != null) contactMenu(c)
+            },
+            onCall = { d ->
+                number = StringBuilder(d)
+                val target = dialable(d)
+                if (target.isEmpty()) return@createKeypadSheetComposeView
+                val ussd = app.state.status?.optJSONObject("tools")?.optBoolean("ussd") == true
+                if (ussd && UssdCodes.valid(target)) {
+                    startActivity(Intent(this, UssdActivity::class.java).putExtra(UssdActivity.EXTRA_CODE, target))
+                    return@createKeypadSheetComposeView
+                }
+                dialTargetWithChoice(target)
+            },
+            onHide = { closeKeypad() },
+        )
+        keypadRoot = composeKp
+        content.addView(composeKp, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
     }
 
     private fun buildKeypad(): View {
@@ -1341,7 +1431,11 @@ class MainActivity : Activity() {
             val sheetTopInList = keypadSheet.top - bleedPx - (keypadList.parent as View).top - keypadList.top
             canvas.scale(scale, scale)
             canvas.translate(0f, -sheetTopInList.toFloat())
-            keypadList.draw(canvas)
+            try {
+                keypadList.draw(canvas)
+            } catch (_: IllegalArgumentException) {
+                return@post
+            }
             keypadBlurView.setImageBitmap(bmp)
             scheduleNavBlur()
         }
@@ -1380,7 +1474,12 @@ class MainActivity : Activity() {
             val barTopInContent = navBar.top - content.top
             canvas.scale(scale, scale)
             canvas.translate(-barLeftInContent.toFloat(), -barTopInContent.toFloat())
-            content.draw(canvas)
+            try {
+                content.draw(canvas)
+            } catch (_: IllegalArgumentException) {
+                // COUI-Kit hardware RuntimeShader widgets cannot draw into a software Canvas.
+                return@post
+            }
             navBlurView.setImageBitmap(bmp)
         }
     }
@@ -1504,13 +1603,16 @@ class MainActivity : Activity() {
         val sort = app.chatSort
         val all = s.conversations
         val showChips = msgFiltersOpen || chatFilter != CHIP_ALL
-        // Only group and categorize the full SMS database when category chips or body search actually need it.
         val needSmsIndex = showChips || query.length > 1
         val byThread = if (needSmsIndex) s.sms.groupBy { it.thread } else emptyMap()
-        val cats = if (showChips) all.associate { c -> c.thread to sort.categories(c.thread, c.address, s.name(c.address) != null) {
-            byThread[c.thread].orEmpty().filter { it.incoming }.sortedByDescending { it.date }.map { it.body } } } else emptyMap()
-        // A chip deleted or hidden meanwhile: back to All.
-        if (chatFilter !in setOf(CHIP_ALL, "blocked", "muted") && (chatFilter !in sort.chips() || sort.hidden.any { "c:${it.name}" == chatFilter })) chatFilter = CHIP_ALL
+        val cats = if (showChips) all.associate { c ->
+            c.thread to sort.categories(c.thread, c.address, s.name(c.address) != null) {
+                byThread[c.thread].orEmpty().filter { it.incoming }.sortedByDescending { it.date }.map { it.body }
+            }
+        } else emptyMap()
+        if (chatFilter !in setOf(CHIP_ALL, "blocked", "muted") && (chatFilter !in sort.chips() || sort.hidden.any { "c:${it.name}" == chatFilter })) {
+            chatFilter = CHIP_ALL
+        }
         fun inChip(c: Conversation, key: String): Boolean = when {
             key == "blocked" -> s.isBlocked(c.address)
             s.isBlocked(c.address) -> false
@@ -1519,87 +1621,128 @@ class MainActivity : Activity() {
             key.startsWith("c:") -> cats[c.thread].orEmpty().any { it.name == key.substring(2) }
             else -> sort.folders.firstOrNull { "f:${it.id}" == key }?.has(c.thread, s.name(c.address) != null, c.unread) == true
         }
-        val convs = all.filter { c -> inChip(c, chatFilter) && (Search.matches(query, listOfNotNull(s.name(c.address)), listOf(c.address)) ||
-            (query.length > 1 && byThread[c.thread].orEmpty().any { Search.fold(it.body).contains(Search.fold(query)) })) }
-        val fresh = !(list != null && listTab == tab)
-        if (fresh) chipRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(20), dp(2), dp(20), dp(8)) }
-        val chips = chipRow!!
-        chips.removeAllViews()
-        if (showChips) {
-            fun chipFor(key: String, name: String, shown: Boolean) {
+        val convs = all.filter { c ->
+            inChip(c, chatFilter) && (Search.matches(query, listOfNotNull(s.name(c.address)), listOf(c.address)) ||
+                (query.length > 1 && byThread[c.thread].orEmpty().any { Search.fold(it.body).contains(Search.fold(query)) }))
+        }
+        val chipItems = if (showChips) buildList {
+            fun addChip(key: String, name: String, shown: Boolean) {
                 if (!shown && chatFilter != key) return
                 val unread = all.filter { inChip(it, key) }.sumOf { it.unread }
-                val v = chip(if (unread > 0) "$name  $unread" else name, chatFilter == key, { if (key != "muted" && key != "blocked") chipMenu(key) }) {
-                    if (chatFilter != key) { chatFilter = key; list?.setSelection(0); render() } }
-                chips.addView(v)
-                if (chatFilter == key) v.post { v.requestRectangleOnScreen(android.graphics.Rect(0, 0, v.width, v.height), true) }
+                add(ChatChipItem(key, if (unread > 0) "$name  $unread" else name, chatFilter == key))
             }
-            chipFor(CHIP_ALL, getString(R.string.chats_all), true)
-            chipFor("muted", getString(R.string.folder_muted_sms), all.any { inChip(it, "muted") })
-            chipFor("blocked", getString(R.string.folder_blocked_sms), all.any { inChip(it, "blocked") })
+            addChip(CHIP_ALL, getString(R.string.chats_all), true)
+            addChip("muted", getString(R.string.folder_muted_sms), all.any { inChip(it, "muted") })
+            addChip("blocked", getString(R.string.folder_blocked_sms), all.any { inChip(it, "blocked") })
             for (key in sort.chips()) {
                 if (key.startsWith("c:")) {
                     val c = ChatCategory.valueOf(key.substring(2))
-                    if (c !in sort.hidden) chipFor(key, getString(categoryName(c)), cats.values.any { c in it })
-                } else sort.folders.firstOrNull { "f:${it.id}" == key }?.let { f -> chipFor(key, f.name, true) }
-            }
-            chips.addView(chip("＋", false, null) { startActivity(Intent(this, FolderActivity::class.java)) }.apply {
-                contentDescription = getString(R.string.folder_new) })
-        }
-        pickedChats?.retainAll(s.conversations.mapTo(HashSet()) { it.thread })
-        listScreen(
-            if (searchOpen || query.isNotEmpty()) getString(R.string.search) else null,
-            null,
-            Rows(convs) { c -> conversationRow(c, last = c === convs.lastOrNull()) },
-            onLong = { pos ->
-                if (pickedChats == null) pickedChats = LinkedHashSet()
-                toggleChat(convs[pos].thread)
-            },
-            below = if (fresh && showChips) android.widget.HorizontalScrollView(this).apply {
-                isHorizontalScrollBarEnabled = false; addView(chips)
-            } else null,
-            topPadding = Coui.MESSAGE_LIST_TOP_PADDING,
-            bottomPadding = Coui.MESSAGE_LIST_BOTTOM_PADDING,
-        ) { pos ->
-            val conv = convs[pos]
-            if (pickedChats != null) toggleChat(conv.thread)
-            else {
-                val focusId = if (query.length > 1) byThread[conv.thread].orEmpty()
-                    .filter { Search.fold(it.body).contains(Search.fold(query)) }
-                    .maxByOrNull { it.date }?.id else null
-                openThread(conv.address, conv.thread, focusId)
-            }
-        }
-        // Floating glass '+' FAB matching Oppo Messages Image 0.
-        listFrame?.let { frame ->
-            frame.findViewWithTag<View>("msg.empty")?.let { frame.removeView(it) }
-            if (convs.isEmpty()) frame.addView(label(getString(R.string.folder_no_chats), R.color.muted, 16f).apply {
-                tag = "msg.empty"
-            }, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
-            frame.findViewWithTag<View>("msg.fab")?.let { frame.removeView(it) }
-            if (pickedChats == null) {
-                val plus = ButtonFrame(this).apply {
-                    tag = "msg.fab"
-                    val fill = couiGlassPillDrawable(28, oval = true)
-                    background = android.graphics.drawable.RippleDrawable(rippleColor(R.color.text), fill, GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(col(android.R.color.white)) })
-                    elevation = dp(10).toFloat()
-                    addView(android.widget.ImageView(context).apply { setImageDrawable(icon(R.drawable.ic_add_oppo, R.color.text, 26)) }, FrameLayout.LayoutParams(dp(26), dp(26), Gravity.CENTER))
-                    contentDescription = getString(R.string.new_message)
-                    isClickable = true; isFocusable = true
-                    setOnClickListener {
-                        val f = EditText(this@MainActivity).apply { hint = getString(R.string.phone); inputType = InputType.TYPE_CLASS_PHONE }
-                        CouiAlertDialogBuilder(this@MainActivity).setTitle(R.string.new_message).setView(FrameLayout(this@MainActivity).apply { setPadding(dp(20), dp(8), dp(20), 0); addView(f) })
-                            .setPositiveButton(R.string.next) { _, _ -> dialable(f.text.toString()).takeIf { it.isNotEmpty() }?.let { openThread(it) } }
-                            .setNegativeButton(android.R.string.cancel, null).show()
-                    }
-                    CouiMotion.attachIrisPress(this)
+                    if (c !in sort.hidden) addChip(key, getString(categoryName(c)), cats.values.any { c in it })
+                } else {
+                    sort.folders.firstOrNull { "f:${it.id}" == key }?.let { f -> addChip(key, f.name, true) }
                 }
-                frame.addView(plus, FrameLayout.LayoutParams(dp(56), dp(56), Gravity.END or Gravity.BOTTOM).apply {
-                    marginEnd = dp(18); bottomMargin = dp(Coui.NAV_HEIGHT + Coui.NAV_MARGIN_B + 16)
+            }
+        } else emptyList()
+
+        val byConvThread = convs.associateBy { it.thread }
+        val rows = convs.map { c ->
+            val knownName = s.name(c.address)
+            ConversationRowItem(
+                thread = c.thread,
+                address = c.address,
+                name = knownName ?: app.format(c.address),
+                snippet = c.last.body.replace('\n', ' '),
+                dateText = listDate(c.last.date),
+                unreadCount = c.unread,
+                isPinned = false,
+                isMuted = s.isMuted(c.thread),
+                isSelected = pickedChats?.contains(c.thread) == true,
+                isKnown = knownName != null,
+            )
+        }
+        list = null
+        listTab = TAB_MESSAGES
+        content.removeAllViews()
+        val wrap = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(col(R.color.background))
+        }
+        if (searchOpen || query.isNotEmpty()) {
+            val field = EditText(this).apply {
+                hint = getString(R.string.search)
+                setText(query)
+                setSelection(query.length)
+                textSize = 16f
+                setTextColor(col(R.color.text))
+                setHintTextColor(col(R.color.muted))
+                background = couiSurface(R.color.chip_unselected_bg, 20)
+                setPadding(dp(16), dp(8), dp(16), dp(8))
+                isSingleLine = true
+                addTextChangedListener(object : TextWatcher {
+                    override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+                    override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+                    override fun afterTextChanged(e: Editable?) {
+                        val next = e?.toString().orEmpty()
+                        if (next != query) {
+                            query = next
+                            messages()
+                        }
+                    }
                 })
             }
+            wrap.addView(field, LinearLayout.LayoutParams(MATCH_PARENT, dp(Coui.SEARCH_HEIGHT)).apply {
+                setMargins(dp(16), dp(8), dp(16), dp(4))
+            })
         }
-        chatSelectionBar(convs)
+        val composeMessages = createMessagesComposeView(
+            chips = chipItems,
+            onChipClick = { chip ->
+                if (chatFilter != chip.key) {
+                    chatFilter = chip.key
+                    messages()
+                }
+            },
+            onChipLongClick = { chip ->
+                if (chip.key != "muted" && chip.key != "blocked") chipMenu(chip.key)
+            },
+            conversations = rows,
+            picking = pickedChats != null,
+            selectedCount = pickedChats?.size ?: 0,
+            emptyText = getString(R.string.folder_no_chats),
+            onConversationClick = { row ->
+                val c = byConvThread[row.thread] ?: return@createMessagesComposeView
+                val p = pickedChats
+                if (p != null) {
+                    if (!p.remove(c.thread)) p.add(c.thread)
+                    messages()
+                } else {
+                    openThread(c.address, c.thread)
+                }
+            },
+            onConversationLongClick = { row ->
+                val c = byConvThread[row.thread] ?: return@createMessagesComposeView
+                val p = pickedChats ?: LinkedHashSet<Long>().also { pickedChats = it }
+                if (!p.remove(c.thread)) p.add(c.thread)
+                messages()
+            },
+            onCancelPick = {
+                pickedChats = null
+                messages()
+            },
+            onPickMore = {
+                val sel = pickedChats?.mapNotNull { byConvThread[it] }.orEmpty()
+                if (sel.isNotEmpty()) moveChats(sel)
+            },
+            onNewMessage = {
+                val f = EditText(this@MainActivity).apply { hint = getString(R.string.phone); inputType = InputType.TYPE_CLASS_PHONE }
+                CouiAlertDialogBuilder(this@MainActivity).setTitle(R.string.new_message)
+                    .setView(FrameLayout(this@MainActivity).apply { setPadding(dp(20), dp(8), dp(20), 0); addView(f) })
+                    .setPositiveButton(R.string.next) { _, _ -> dialable(f.text.toString()).takeIf { it.isNotEmpty() }?.let { openThread(it) } }
+                    .setNegativeButton(android.R.string.cancel, null).show()
+            },
+        )
+        wrap.addView(composeMessages, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+        content.addView(wrap, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
     }
 
     /** The Messages chip shown: [CHIP_ALL], "c:<category>" or "f:<folder id>". */

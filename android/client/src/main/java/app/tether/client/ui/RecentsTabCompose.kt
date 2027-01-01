@@ -225,7 +225,7 @@ private fun RecentsTabContent(
         Box(
             modifier = Modifier
                 .align(Alignment.BottomEnd)
-                .padding(end = 20.dp, bottom = 20.dp)
+                .padding(end = 18.dp, bottom = (Coui.NAV_HEIGHT + Coui.NAV_MARGIN_B + 16).dp)
                 .size(56.dp)
                 .shadow(elevation = 6.dp, shape = CircleShape)
                 .clip(CircleShape)

@@ -563,40 +563,43 @@ fun Context.couiSegmented(
     selected: Int,
     onSelect: (Int) -> Unit,
 ): LinearLayout = LinearLayout(this).apply {
+    val outerH = Coui.HEADER_BTN_SIZE
+    val innerH = outerH - 8
     orientation = LinearLayout.HORIZONTAL
     gravity = Gravity.CENTER_VERTICAL
-    minimumHeight = dp(40)
+    minimumHeight = dp(outerH)
     setPadding(dp(4), dp(4), dp(4), dp(4))
-    background = couiGlassPillDrawable(20)
+    background = couiGlassPillDrawable(outerH / 2)
     for ((key, title) in options) {
         val active = key == selected
         addView(ButtonView(context).apply {
             text = title
             textSize = 15f
             maxLines = 1
+            includeFontPadding = false
             gravity = Gravity.CENTER
             textAlignment = View.TEXT_ALIGNMENT_CENTER
             isSelected = active
             typeface = Typeface.create(typeface, 500, false)
             setTextColor(col(if (active) R.color.text else R.color.muted))
-            setPadding(dp(16), dp(6), dp(16), dp(6))
-            minWidth = dp(88)
-            minimumWidth = dp(88)
-            minHeight = dp(32)
-            minimumHeight = dp(32)
+            setPadding(dp(16), 0, dp(16), 0)
+            minWidth = dp(58)
+            minimumWidth = dp(58)
+            minHeight = dp(innerH)
+            minimumHeight = dp(innerH)
             background = if (active) {
-                couiGlassPillDrawable(16, bright = true)
+                couiGlassPillDrawable(innerH / 2, bright = true)
             } else {
                 RippleDrawable(
                     rippleColor(R.color.text),
                     null,
-                    GradientDrawable().apply { cornerRadius = dp(16).toFloat(); setColor(context.getColor(R.color.mask_white)) },
+                    GradientDrawable().apply { cornerRadius = dp(innerH / 2).toFloat(); setColor(context.getColor(R.color.mask_white)) },
                 )
             }
             isClickable = true
             isFocusable = true
             setOnClickListener { onSelect(key) }
-        }, LinearLayout.LayoutParams(-2, dp(32)))
+        }, LinearLayout.LayoutParams(-2, dp(innerH)))
     }
 }
 
@@ -1180,7 +1183,11 @@ internal fun captureGlassSlice(
     c.drawColor(bgColor)
     c.scale(scale, scale)
     c.translate(-dx, -dy)
-    source.draw(c)
+    try {
+        source.draw(c)
+    } catch (_: IllegalArgumentException) {
+        return reuse
+    }
     dest.setImageBitmap(bmp)
     return bmp
 }

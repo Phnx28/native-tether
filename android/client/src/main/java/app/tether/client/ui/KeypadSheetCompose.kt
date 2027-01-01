@@ -20,8 +20,9 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -42,6 +43,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -141,8 +143,8 @@ private fun KeypadSheetContent(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = 76.dp)
-                .padding(horizontal = 24.dp, vertical = 14.dp),
+                .heightIn(min = 52.dp)
+                .padding(horizontal = 24.dp, vertical = 6.dp),
             contentAlignment = Alignment.Center,
         ) {
             val numberFontSize = when {
@@ -165,27 +167,26 @@ private fun KeypadSheetContent(
         }
 
         // Live match list above the floating dialpad sheet.
-        LazyColumn(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .weight(1f),
-            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                .weight(1f)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 12.dp, vertical = 4.dp),
         ) {
             if (matches.isNotEmpty()) {
-                item(key = "matches_card_top") {
-                    CouiCard(paddingDp = 0) {
-                        matches.forEachIndexed { index, item ->
-                            if (index > 0) {
-                                CouiHairline(startPaddingDp = 16, endPaddingDp = 16)
-                            }
-                            KeypadMatchRow(
-                                item = item,
-                                textColor = textColor,
-                                mutedColor = mutedColor,
-                                onClick = { onMatchClick(item) },
-                                onMore = { onMatchMore(item) },
-                            )
+                CouiCard(paddingDp = 0) {
+                    matches.forEachIndexed { index, item ->
+                        if (index > 0) {
+                            CouiHairline(startPaddingDp = 16, endPaddingDp = 16)
                         }
+                        KeypadMatchRow(
+                            item = item,
+                            textColor = textColor,
+                            mutedColor = mutedColor,
+                            onClick = { onMatchClick(item) },
+                            onMore = { onMatchMore(item) },
+                        )
                     }
                 }
             }
@@ -210,7 +211,12 @@ private fun KeypadSheetContent(
                     indication = null,
                     onClick = {},
                 )
-                .padding(horizontal = 18.dp, vertical = 12.dp),
+                .padding(
+                    start = 18.dp,
+                    top = 12.dp,
+                    end = 18.dp,
+                    bottom = (Coui.NAV_HEIGHT + Coui.NAV_MARGIN_B + 14).dp,
+                ),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             // 36x4dp drag handle pill.
@@ -479,6 +485,7 @@ private fun DialpadActionRow(
         }
 
         // Backspace button with long-press clear.
+        val backDesc = stringResource(R.string.delete_digit)
         Box(
             modifier = Modifier
                 .weight(1f)
@@ -486,7 +493,7 @@ private fun DialpadActionRow(
                 .clip(pillShape)
                 .background(keyBg)
                 .border(1.dp, keyStroke, pillShape)
-                .semantics { contentDescription = "Backspace" }
+                .semantics { contentDescription = backDesc }
                 .combinedClickable(
                     role = Role.Button,
                     onClick = {
