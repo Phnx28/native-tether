@@ -101,6 +101,7 @@ class MainActivity : Activity() {
             typeface = Typeface.create("sans-serif-semibold", Typeface.NORMAL)
             maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
             setLineSpacing(0f, 1.4f)
+            letterSpacing = -0.02f
             setPadding(0, dp(10), 0, 0)
         }
         headerBox.addView(headerTitle)
@@ -108,13 +109,17 @@ class MainActivity : Activity() {
             maxLines = 1; setPadding(0, dp(2), 0, 0); visibility = View.GONE
         }
         headerBox.addView(headerSubtitle)
-        status = label("", R.color.muted, 12f).apply { visibility = View.GONE }
+        status = label("", R.color.muted, 12f).apply {
+            maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END; visibility = View.GONE
+        }
+        headerBox.addView(status)
         root.addView(headerBox)
         banner = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(12), 0, dp(12), 0) }
-        root.addView(banner)
         val stage = FrameLayout(this)
         content = FrameLayout(this)
         stage.addView(content, FrameLayout.LayoutParams(-1, -1))
+        // Floats over the page instead of pushing it down: warnings and the call banner overlay the list.
+        stage.addView(banner, FrameLayout.LayoutParams(-1, -2, Gravity.TOP))
         // Signature ColorOS 17 floating glass capsule bottom navigation bar (Iris bottomBar RenderEffect + subtle hardware edge).
         val navMaterial = GlassMaterials.bottomBar(!resources.getBoolean(R.bool.light_bars))
         navBlurView = android.widget.ImageView(this).apply {
@@ -128,7 +133,6 @@ class MainActivity : Activity() {
                 }
             }
             navMaterial.buildRenderEffect(resources.displayMetrics.density, snapshotScale = 0.5f)?.let { setRenderEffect(it) }
-            elevation = dp(13).toFloat()
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         }
         stage.addView(navBlurView, FrameLayout.LayoutParams(-1, dp(56), Gravity.BOTTOM).apply {
@@ -230,6 +234,8 @@ class MainActivity : Activity() {
         prefill?.let { number = StringBuilder(dialable(it)) }
         tab = TAB_RECENTS; keypadOpen = true; query = ""; searchOpen = false; listTab = -1
         if (picked != null || pickedChats != null) { picked = null; pickedChats = null; watchBack(false) }
+        // Cancel a close animation still running, so it cannot fade the sheet out under the reopened keypad.
+        if (::keypadSheet.isInitialized) { keypadSheet.animate().cancel(); keypadSheet.alpha = 1f }
         watchKeypadBack(true)
         render()
     }
@@ -241,7 +247,7 @@ class MainActivity : Activity() {
         val sheet = if (::keypadSheet.isInitialized && keypadRoot?.parent != null) keypadSheet else null
         if (sheet != null && android.animation.ValueAnimator.areAnimatorsEnabled()) {
             sheet.animate().alpha(0f).setDuration(Coui.FADE_MS).setInterpolator(Coui.EASE_STANDARD)
-                .withEndAction { render() }.start()
+                .withEndAction { if (!keypadOpen) render() }.start()
         } else {
             render()
         }
@@ -361,6 +367,7 @@ class MainActivity : Activity() {
             else -> getString(R.string.state_connecting)
         }
         status.setTextColor(col(if (app.linkState == BleCentral.State.CONNECTED) R.color.ok else R.color.muted))
+        status.visibility = if (tab == TAB_LINK) View.GONE else View.VISIBLE
         tabs.forEachIndexed { i, t ->
             t.update(
                 selected = i == tab,
@@ -396,6 +403,7 @@ class MainActivity : Activity() {
         app.calls.calls.firstOrNull()?.let { c ->
             // The call in progress: tap to go back to the call screen.
             banner.addView(label((c.name ?: app.format(c.number)) + " · " + stateWord(c.state), R.color.on_accent, 14f, bold = true).apply {
+                maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
                 setPadding(dp(14), dp(10), dp(14), dp(10)); minHeight = dp(48); gravity = Gravity.CENTER_VERTICAL
                 setCompoundDrawablesRelative(icon(R.drawable.ic_call, R.color.on_accent, 18), null, null, null); compoundDrawablePadding = dp(10)
                 pressableCard(R.color.ok) { app.openCallScreen() }
@@ -433,7 +441,7 @@ class MainActivity : Activity() {
                 if (hint != null) {
                     val searchField = EditText(this).apply {
                         background = couiGlassPillDrawable(Coui.SEARCH_HEIGHT / 2)
-                        setPadding(dp(12), 0, dp(if (query.isNotEmpty()) 40 else 12), 0)
+                        setPaddingRelative(dp(12), 0, dp(40), 0)
                         gravity = Gravity.CENTER_VERTICAL
                         minHeight = dp(Coui.SEARCH_HEIGHT); minimumHeight = dp(Coui.SEARCH_HEIGHT); textSize = 16f
                         setCompoundDrawablesRelative(icon(R.drawable.ic_search_oppo, R.color.muted, 20), null, null, null)
@@ -464,7 +472,6 @@ class MainActivity : Activity() {
                         override fun afterTextChanged(e: Editable?) {
                             query = e?.toString() ?: ""
                             clearSearch.visibility = if (query.isNotEmpty()) View.VISIBLE else View.GONE
-                            searchField.setPadding(dp(12), 0, dp(if (query.isNotEmpty()) 40 else 12), 0)
                             render()
                         }
                     })
@@ -694,13 +701,12 @@ class MainActivity : Activity() {
             setMargins(dp(4), 0, dp(4), dp(Coui.NAV_HEIGHT + Coui.NAV_MARGIN_B + 14))
         })
         selectBar = bar
-        // Room under the last call, so the bar never covers it.
-        list?.apply { clipToPadding = false; setPadding(0, 0, 0, dp(156)) }
+        // Room under the last call, so the bar never covers it; the top padding listScreen set stays.
+        list?.apply { clipToPadding = false; setPadding(0, paddingTop, 0, dp(156)) }
     }
 
     /** Back ends picking (Android 13+ through the back dispatcher: an app targeting Android 16 gets no onBackPressed). */
     private fun watchBack(on: Boolean) {
-        if (!on) list?.setPadding(0, 0, 0, 0)
         if (Build.VERSION.SDK_INT >= 33) {
             val d = onBackInvokedDispatcher
             if (on && backWhilePicking == null) {
@@ -928,6 +934,10 @@ class MainActivity : Activity() {
             }
         }) { pos -> (items[pos] as? Contact)?.let { contactMenu(it) } }
         val frame = listFrame ?: return
+        frame.findViewWithTag<View>("contacts.empty")?.let { frame.removeView(it) }
+        if (items.isEmpty()) frame.addView(label(getString(R.string.contacts_empty), R.color.muted, 16f).apply {
+            tag = "contacts.empty"
+        }, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
         azRailView?.let { if (it.parent === frame) frame.removeView(it) }
         val bubble = azBubbleView?.takeIf { it.parent === frame } ?: couiAzBubble().also {
             azBubbleView = it
@@ -1032,6 +1042,7 @@ class MainActivity : Activity() {
                     LinearLayout.LayoutParams(dp(22), dp(22)))
                 addView(label(text, R.color.text, 12f).apply {
                     gravity = Gravity.CENTER; textAlignment = View.TEXT_ALIGNMENT_CENTER; maxLines = 1
+                    ellipsize = android.text.TextUtils.TruncateAt.END
                     setPadding(0, dp(4), 0, 0)
                 })
                 if (enabled) setOnClickListener { onClick() }
@@ -1053,6 +1064,7 @@ class MainActivity : Activity() {
             val card = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 background = couiSurface(R.color.surface, 20)
+                clipToOutline = true
             }
             c.phones.forEachIndexed { idx, p ->
                 val itemRow = LinearLayout(this).apply {
@@ -1116,6 +1128,9 @@ class MainActivity : Activity() {
     private var keypadBlurIdx = 0
     private var navBlurBmps = arrayOfNulls<android.graphics.Bitmap>(2)
     private var navBlurIdx = 0
+    // One trailing capture per throttle window, so the final scroll/idle frame is never dropped.
+    private val keypadBlurTrail = Runnable { lastKeypadBlurAt = 0L; scheduleKeypadBlur() }
+    private val navBlurTrail = Runnable { lastNavBlurAt = 0L; scheduleNavBlur() }
     private var keypadSuggestions: List<KeypadMatch.Suggestion> = emptyList()
     /** The contacts prepared for the suggestions, kept until the contact list changes (a new list then). */
     private var keypadIndex: Pair<List<app.tether.core.Contact>, KeypadMatch.Index>? = null
@@ -1131,7 +1146,7 @@ class MainActivity : Activity() {
             content.removeAllViews()
             content.addView(buildKeypad().also { keypadRoot = it })
             if (::keypadSheet.isInitialized) {
-                keypadSheet.translationY = dp(420).toFloat()
+                keypadSheet.translationY = (keypadSheet.height.takeIf { it > 0 } ?: dp(420)).toFloat()
                 CouiMotion.springTranslationY(keypadSheet, 0f, CouiMotion.SHEET_SOFT)
             }
         }
@@ -1151,6 +1166,7 @@ class MainActivity : Activity() {
         keypadNumber = label("", size = 40f).apply {
             gravity = Gravity.CENTER
             textAlignment = View.TEXT_ALIGNMENT_CENTER
+            letterSpacing = -0.02f
             typeface = couiNumberFont(medium = true)
             setTextColor(col(R.color.text))
             maxLines = 1
@@ -1194,7 +1210,6 @@ class MainActivity : Activity() {
                 }
             }
             sheetMaterial.buildRenderEffect(resources.displayMetrics.density, snapshotScale = 0.25f)?.let { setRenderEffect(it) }
-            elevation = dp(15).toFloat()
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         }
         var draggingCalls = false
@@ -1239,6 +1254,8 @@ class MainActivity : Activity() {
 
         val keys = listOf("1" to "oo", "2" to "ABC", "3" to "DEF", "4" to "GHI", "5" to "JKL", "6" to "MNO", "7" to "PQRS", "8" to "TUV", "9" to "WXYZ", "*" to ",", "0" to "+", "#" to ";")
         val keyHeight = if (resources.configuration.screenHeightDp < 690) 52 else 58
+        // Landscape screens are short: the strips scroll inside the sheet instead of clipping.
+        val keysBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         for (line in keys.chunked(3)) {
             val strip = LinearLayout(this).apply { layoutDirection = View.LAYOUT_DIRECTION_LTR }
             for ((k, sub) in line) {
@@ -1246,8 +1263,9 @@ class MainActivity : Activity() {
                     onLong = if (k == "0") ({ number.append("+"); updateKeypad() }) else null) { number.append(k); updateKeypad() }
                 strip.addView(key, LinearLayout.LayoutParams(0, dp(keyHeight), 1f).apply { setMargins(dp(5), dp(5), dp(5), dp(5)) })
             }
-            sheet.addView(strip, LinearLayout.LayoutParams(-1, -2))
+            keysBox.addView(strip, LinearLayout.LayoutParams(-1, -2))
         }
+        sheet.addView(ScrollView(this).apply { addView(keysBox) }, LinearLayout.LayoutParams(-1, -2))
 
         // Row 5 (exact Image 5): Hide keypad glass pill | glossy green Call pill | Backspace glass pill.
         keypadCalls = LinearLayout(this).apply {
@@ -1289,7 +1307,14 @@ class MainActivity : Activity() {
     private fun scheduleKeypadBlur() {
         if (keypadBlurScheduled || !::keypadBlurView.isInitialized || !::keypadSheet.isInitialized) return
         val now = android.os.SystemClock.uptimeMillis()
-        if (now - lastKeypadBlurAt < 40L) return
+        val since = now - lastKeypadBlurAt
+        if (since < 40L) {
+            // Inside the throttle window: keep one trailing capture for the remaining deadline.
+            keypadList.removeCallbacks(keypadBlurTrail)
+            keypadList.postDelayed(keypadBlurTrail, 40L - since)
+            return
+        }
+        keypadList.removeCallbacks(keypadBlurTrail)
         keypadBlurScheduled = true
         keypadList.post {
             keypadBlurScheduled = false
@@ -1322,7 +1347,14 @@ class MainActivity : Activity() {
     private fun scheduleNavBlur() {
         if (navBlurScheduled || !::navBlurView.isInitialized || !::navBar.isInitialized || !::content.isInitialized) return
         val now = android.os.SystemClock.uptimeMillis()
-        if (now - lastNavBlurAt < 48L) return
+        val since = now - lastNavBlurAt
+        if (since < 48L) {
+            // Inside the throttle window: keep one trailing capture for the remaining deadline.
+            content.removeCallbacks(navBlurTrail)
+            content.postDelayed(navBlurTrail, 48L - since)
+            return
+        }
+        content.removeCallbacks(navBlurTrail)
         navBlurScheduled = true
         content.post {
             navBlurScheduled = false
@@ -1536,6 +1568,10 @@ class MainActivity : Activity() {
         }
         // Floating glass '+' FAB matching Oppo Messages Image 0.
         listFrame?.let { frame ->
+            frame.findViewWithTag<View>("msg.empty")?.let { frame.removeView(it) }
+            if (convs.isEmpty()) frame.addView(label(getString(R.string.folder_no_chats), R.color.muted, 16f).apply {
+                tag = "msg.empty"
+            }, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
             frame.findViewWithTag<View>("msg.fab")?.let { frame.removeView(it) }
             if (pickedChats == null) {
                 val plus = ButtonFrame(this).apply {
@@ -1579,8 +1615,9 @@ class MainActivity : Activity() {
         return label(text, if (on) R.color.on_accent else R.color.text, 14f).apply {
             typeface = Typeface.create(typeface, 500, false)
             setSingleLine(); gravity = Gravity.CENTER; setPadding(dp(12), 0, dp(12), 0); minHeight = dp(32); minimumHeight = dp(32)
+            minWidth = dp(32); minimumWidth = dp(32)
             background = pressable(if (on) col(activeColor) else col(R.color.chip_unselected_bg), if (on) R.color.on_accent else activeColor)
-            layoutParams = LinearLayout.LayoutParams(-2, dp(32)).apply { marginEnd = dp(8) }
+            layoutParams = LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dp(8) }
             isClickable = true; isFocusable = true; isSelected = on
             setOnClickListener { onClick() }
             onLong?.let { l -> setOnLongClickListener { l(); true } }
@@ -1784,7 +1821,7 @@ class MainActivity : Activity() {
                     setColor(col(R.color.unread_red))
                     setStroke(dp(2), col(R.color.background))
                 }
-            }, FrameLayout.LayoutParams(-2, dp(20), Gravity.TOP or Gravity.END).apply {
+            }, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.END).apply {
                 topMargin = dp(9)
                 marginEnd = dp(-4)
             })
@@ -1826,8 +1863,8 @@ class MainActivity : Activity() {
                 ellipsize = android.text.TextUtils.TruncateAt.END
                 setLineSpacing(0f, 1.15f)
                 setPadding(0, dp(3), 0, dp(12))
-                textDirection = View.TEXT_DIRECTION_LOCALE
-                textAlignment = View.TEXT_ALIGNMENT_VIEW_START
+                textDirection = View.TEXT_DIRECTION_FIRST_STRONG
+                textAlignment = View.TEXT_ALIGNMENT_TEXT_START
             }, LinearLayout.LayoutParams(-1, -2))
         }
         val line = LinearLayout(this).apply {

@@ -37,12 +37,13 @@ class ThreadActivity : Activity() {
     private var headerBlurView: android.widget.ImageView? = null
     private var composerBlurView: android.widget.ImageView? = null
     private var headerBlurBmp: android.graphics.Bitmap? = null
+    private var headerBlurBmpBack: android.graphics.Bitmap? = null
     private var composerBlurBmp: android.graphics.Bitmap? = null
+    private var composerBlurBmpBack: android.graphics.Bitmap? = null
     private var lastThreadBlurAt = 0L
     private var threadBlurScheduled = false
     private lateinit var composerWrap: android.widget.FrameLayout
     private var sub: Int? = null
-    private var lastCount = -1
     /** The next render scrolls to the end (a text was just sent). */
     private var toEnd = false
     /** The first text that was unread when the conversation opened (the "Unread messages" line goes above it). */
@@ -62,7 +63,7 @@ class ThreadActivity : Activity() {
     private var backCb: Any? = null
     /** A text to show when the conversation opens (from the Starred screen): scrolled to and briefly lit. */
     private var focus: Long? = null
-    /** Incoming rows already given the one-shot 600ms show animation in this conversation. */
+    /** Incoming rows already given the one-shot show animation in this conversation. */
     private val animatedIncoming = mutableSetOf<Long>()
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -92,7 +93,6 @@ class ThreadActivity : Activity() {
             transcriptMode = ListView.TRANSCRIPT_MODE_NORMAL
             isStackFromBottom = true
             clipToPadding = false
-            setPadding(0, dp(76), 0, dp(86))
         }
         // Full-bleed list so messages scroll and visibly blur behind both the floating header and composer pill.
         pinned = dayChip("").apply {
@@ -173,7 +173,7 @@ class ThreadActivity : Activity() {
         // The SIM this text goes out on (dual-SIM phones only): tap to choose.
         simButton = button("", Look.TONAL, colorId = R.color.text) { pickSim() }.apply {
             textSize = 11f; minHeight = dp(32); minimumHeight = dp(32); setPadding(dp(10), dp(2), dp(10), dp(2))
-            layoutParams = LinearLayout.LayoutParams(-2, dp(32)).apply { marginEnd = dp(8) }
+            layoutParams = LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dp(8) }
         }
         bar.addView(simButton)
         input = EditText(this).apply {
@@ -185,15 +185,18 @@ class ThreadActivity : Activity() {
                 override fun beforeTextChanged(t: CharSequence?, a: Int, b: Int, c: Int) {}
                 override fun onTextChanged(t: CharSequence?, a: Int, b: Int, c: Int) {}
                 override fun afterTextChanged(e: android.text.Editable?) {
+                    sendButton.animate().cancel()
                     val has = !e.isNullOrBlank()
                     sendButton.isEnabled = has
-                    val visible = sendButton.visibility == View.VISIBLE
-                    if (has && !visible) {
+                    if (has) {
+                        val entering = sendButton.visibility != View.VISIBLE
                         sendButton.visibility = View.VISIBLE
                         if (android.animation.ValueAnimator.areAnimatorsEnabled()) {
-                            sendButton.alpha = 0f
-                            sendButton.scaleX = 0.6f
-                            sendButton.scaleY = 0.6f
+                            if (entering) {
+                                sendButton.alpha = 0f
+                                sendButton.scaleX = 0.96f
+                                sendButton.scaleY = 0.96f
+                            }
                             sendButton.animate()
                                 .alpha(1f).scaleX(1f).scaleY(1f)
                                 .setDuration(Coui.FADE_MS)
@@ -204,16 +207,19 @@ class ThreadActivity : Activity() {
                             sendButton.scaleX = 1f
                             sendButton.scaleY = 1f
                         }
-                    } else if (!has && visible) {
+                    } else {
                         if (android.animation.ValueAnimator.areAnimatorsEnabled()) {
                             sendButton.animate()
-                                .alpha(0f).scaleX(0.6f).scaleY(0.6f)
+                                .alpha(0f).scaleX(0.96f).scaleY(0.96f)
                                 .setDuration(Coui.FADE_MS)
-                                .setInterpolator(Coui.EASE_ACCELERATE)
-                                .withEndAction { sendButton.visibility = View.GONE }
+                                .setInterpolator(Coui.EASE_DECELERATE)
+                                .withEndAction { if (input.text.isNullOrBlank()) sendButton.visibility = View.INVISIBLE }
                                 .start()
                         } else {
-                            sendButton.visibility = View.GONE
+                            sendButton.alpha = 0f
+                            sendButton.scaleX = 0.96f
+                            sendButton.scaleY = 0.96f
+                            sendButton.visibility = View.INVISIBLE
                         }
                     }
                 }
@@ -263,7 +269,7 @@ class ThreadActivity : Activity() {
             contentDescription = getString(R.string.send)
             isClickable = true; isFocusable = true
             isEnabled = input.text.isNotBlank()
-            visibility = if (isEnabled) View.VISIBLE else View.GONE
+            visibility = if (isEnabled) View.VISIBLE else View.INVISIBLE
             setOnClickListener { send() }
             setOnLongClickListener { performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS); scheduleNew(); true }
         }
@@ -272,8 +278,14 @@ class ThreadActivity : Activity() {
         root.addView(composerWrap, android.widget.FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
         setContentView(root)
         fitSystemBars(root)
-        headerStack.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> scheduleThreadBlur() }
-        composerWrap.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> scheduleThreadBlur() }
+        headerStack.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+            list.setPadding(0, if (headerStack.height > 0) headerStack.height else dp(76), 0, list.paddingBottom)
+            scheduleThreadBlur()
+        }
+        composerWrap.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+            list.setPadding(0, list.paddingTop, 0, if (composerWrap.height > 0) composerWrap.height else dp(86))
+            scheduleThreadBlur()
+        }
     }
 
     override fun onResume() {
@@ -344,35 +356,57 @@ class ThreadActivity : Activity() {
         val unreadAt = items.indexOf(ThreadLayout.Item.Unread)
         // Opened with unread texts: at the line (the older ones above it); else, and as new texts come, at the end.
         val focusAt = focus?.let { f -> items.indexOfFirst { it is ThreadLayout.Item.Msg && it.sms.id == f } } ?: -1
-        if (first && focusAt >= 0) {
+        val explicitFocus = focusAt >= 0
+        if (first && explicitFocus) {
             list.setSelectionFromTop(focusAt, resources.displayMetrics.heightPixels / 4)
             // Lit for a moment, then as the others.
             list.postDelayed({ focus = null; render() }, 3000L)
         } else if (first && unreadAt >= 0) list.setSelectionFromTop(unreadAt, dp(8))
-        else if (atEnd || toEnd || msgs.size + waiting.size != lastCount) {
+        else if (atEnd || toEnd || explicitFocus) {
             // After the rows are laid out, so the newest text (and the space under it) is fully in view.
             list.setSelection(rows.size - 1)
             list.post { list.setSelection(list.count - 1) }
         } else list.setSelectionFromTop(keepAt, keepTop)
         toEnd = false
-        lastCount = msgs.size + waiting.size
         list.post { updatePinned(); scheduleThreadBlur() }
     }
 
     private fun scheduleThreadBlur() {
         if (threadBlurScheduled) return
         val now = android.os.SystemClock.uptimeMillis()
-        if (now - lastThreadBlurAt < 40L) return
+        val elapsed = now - lastThreadBlurAt
         threadBlurScheduled = true
+        if (elapsed < 40L) {
+            // Coalesce bursts into one trailing capture so the last scroll/layout frame is not dropped.
+            list.postDelayed({
+                threadBlurScheduled = false
+                lastThreadBlurAt = android.os.SystemClock.uptimeMillis()
+                captureThreadBlur()
+            }, 40L - elapsed)
+            return
+        }
         list.post {
             threadBlurScheduled = false
             lastThreadBlurAt = android.os.SystemClock.uptimeMillis()
-            val bg = col(R.color.background)
-            headerBlurView?.let { hv ->
-                headerBlurBmp = captureGlassSlice(list, hv, hv, bg, scale = 0.3f, reuse = headerBlurBmp)
+            captureThreadBlur()
+        }
+    }
+
+    private fun captureThreadBlur() {
+        if (list.width <= 0 || list.height <= 0) return
+        val bg = col(R.color.background)
+        headerBlurView?.let { hv ->
+            if (hv.width > 0 && hv.height > 0) {
+                val next = captureGlassSlice(list, hv, hv, bg, scale = 0.3f, reuse = headerBlurBmpBack)
+                headerBlurBmpBack = headerBlurBmp
+                headerBlurBmp = next
             }
-            composerBlurView?.let { cv ->
-                composerBlurBmp = captureGlassSlice(list, cv, cv, bg, scale = 0.4f, reuse = composerBlurBmp)
+        }
+        composerBlurView?.let { cv ->
+            if (cv.width > 0 && cv.height > 0) {
+                val next = captureGlassSlice(list, cv, cv, bg, scale = 0.4f, reuse = composerBlurBmpBack)
+                composerBlurBmpBack = composerBlurBmp
+                composerBlurBmp = next
             }
         }
     }
@@ -511,12 +545,28 @@ class ThreadActivity : Activity() {
         wrap.addView(body, LinearLayout.LayoutParams(-2, -2))
         if (!mine) side?.let { wrap.addView(it) }
         if (animateIncoming) {
-            // The shipped resource starts the item at alpha 0 and restores it to 1 while the bubble/metadata animate.
+            // Fade the row while the bubble grows from its outer bottom edge; metadata keeps its own fade.
             wrap.alpha = 0f
             wrap.post {
                 wrap.alpha = 1f
-                body.startAnimation(android.view.animation.AnimationUtils.loadAnimation(this@ThreadActivity, R.anim.coui_bubble_show))
-                side?.startAnimation(android.view.animation.AnimationUtils.loadAnimation(this@ThreadActivity, R.anim.coui_metadata_show))
+                body.pivotX = if (mine) body.width.toFloat() else 0f
+                body.pivotY = body.height.toFloat()
+                if (android.animation.ValueAnimator.areAnimatorsEnabled()) {
+                    body.alpha = 0f
+                    body.scaleX = 0.96f
+                    body.scaleY = 0.96f
+                    body.animate()
+                        .alpha(1f).scaleX(1f).scaleY(1f)
+                        .setDuration(Coui.FADE_MS)
+                        .setInterpolator(Coui.EASE_DECELERATE)
+                        .start()
+                    side?.startAnimation(android.view.animation.AnimationUtils.loadAnimation(this@ThreadActivity, R.anim.coui_metadata_show))
+                } else {
+                    body.alpha = 1f
+                    body.scaleX = 1f
+                    body.scaleY = 1f
+                    side?.alpha = 1f
+                }
             }
         }
         val code = if (picking) null else m.verificationCode()
@@ -696,8 +746,8 @@ class ThreadActivity : Activity() {
 
 /** Colours of a text bubble: ours on the accent colour, theirs on a card (the iPhone's MessagesViews does the same). */
 internal object BubbleColors {
-    fun text(mine: Boolean) = if (mine) R.color.on_accent else R.color.text
-    /** Links take the text colour on our accent bubbles (the accent there would hide them), the accent on theirs. */
+    fun text(mine: Boolean) = if (mine) android.R.color.white else R.color.text
+    /** Links take the text colour on our outgoing bubbles (the accent there would hide them), the accent on theirs. */
     fun link(mine: Boolean) = if (mine) text(true) else R.color.accent
 }
 

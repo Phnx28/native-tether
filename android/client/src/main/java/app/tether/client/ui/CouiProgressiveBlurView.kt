@@ -106,10 +106,8 @@ class CouiProgressiveBlurView(
         }
 
         override fun draw(canvas: Canvas) {
-            val saved = canvas.saveLayer(0f, 0f, width.toFloat(), height.toFloat(), null)
             super.draw(canvas)
             canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), maskPaint)
-            canvas.restoreToCount(saved)
         }
     }
 

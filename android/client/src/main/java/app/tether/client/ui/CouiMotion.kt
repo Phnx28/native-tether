@@ -5,7 +5,9 @@ import android.annotation.SuppressLint
 import android.os.Build
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
+import android.view.VelocityTracker
 import android.view.View
+import android.view.ViewConfiguration
 import java.util.WeakHashMap
 import kotlin.math.abs
 import kotlin.math.sqrt
@@ -32,9 +34,11 @@ object CouiMotion {
     val INDICATOR = SpringSpec(0.72f, 520f)
 
     private val running = WeakHashMap<View, MutableMap<String, ValueAnimator>>()
+    private val velocities = WeakHashMap<View, MutableMap<String, Float>>()
 
     fun cancel(view: View, key: String) {
         running[view]?.remove(key)?.cancel()
+        velocities[view]?.remove(key)
     }
 
     /** Springs an arbitrary float property on [view] using semi-implicit Euler integration. */
@@ -46,59 +50,105 @@ object CouiMotion {
         spec: SpringSpec,
         onUpdate: (Float) -> Unit,
         onEnd: (() -> Unit)? = null,
+        initialVelocity: Float = 0f,
     ) {
+        val startVelocity = if (running[view]?.containsKey(key) == true) {
+            velocities[view]?.get(key) ?: initialVelocity
+        } else {
+            initialVelocity
+        }
         cancel(view, key)
-        if (!ValueAnimator.areAnimatorsEnabled() || abs(to - from) < 0.001f) {
+        if (!ValueAnimator.areAnimatorsEnabled() ||
+            (abs(to - from) < 0.001f && abs(startVelocity) < 0.02f)
+        ) {
             onUpdate(to)
             onEnd?.invoke()
             return
         }
         var value = from
-        var velocity = 0f
+        var velocity = startVelocity
         var lastMs = 0L
+        var cancelled = false
+        var settled = false
         val c = 2f * spec.dampingRatio * sqrt(spec.stiffness)
         val k = spec.stiffness
+        val anim = ValueAnimator.ofFloat(0f, 1f)
+        anim.duration = Long.MAX_VALUE
 
-        val anim = ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = 1_200L
-            addUpdateListener { va ->
-                val now = va.currentPlayTime
-                val dt = if (lastMs == 0L) 1f / 60f else ((now - lastMs).coerceIn(1L, 32L) / 1000f)
-                lastMs = now
-                val accel = -k * (value - to) - c * velocity
-                velocity += accel * dt
-                value += velocity * dt
-                if (abs(value - to) < 0.002f && abs(velocity) < 0.02f) {
-                    value = to
-                    onUpdate(to)
-                    running[view]?.remove(key)
-                    va.cancel()
-                    onEnd?.invoke()
-                } else {
-                    onUpdate(value)
-                }
+        fun removeIfCurrent() {
+            val animators = running[view] ?: return
+            if (animators[key] === anim) {
+                animators.remove(key)
+                velocities[view]?.remove(key)
             }
-            addListener(object : android.animation.AnimatorListenerAdapter() {
-                override fun onAnimationEnd(animation: android.animation.Animator) {
-                    running[view]?.remove(key)
-                }
-            })
         }
+
+        fun settle() {
+            if (cancelled || settled) return
+            settled = true
+            value = to
+            velocity = 0f
+            removeIfCurrent()
+            onUpdate(to)
+            onEnd?.invoke()
+        }
+
+        anim.addUpdateListener { va ->
+            if (cancelled || settled) return@addUpdateListener
+            val now = va.currentPlayTime
+            val dt = if (lastMs == 0L) 1f / 60f else ((now - lastMs).coerceIn(1L, 32L) / 1000f)
+            lastMs = now
+            val accel = -k * (value - to) - c * velocity
+            velocity += accel * dt
+            value += velocity * dt
+            if (abs(value - to) < 0.002f && abs(velocity) < 0.02f) {
+                settle()
+                va.cancel()
+            } else {
+                velocities.getOrPut(view) { mutableMapOf() }[key] = velocity
+                onUpdate(value)
+            }
+        }
+        anim.addListener(object : android.animation.AnimatorListenerAdapter() {
+            override fun onAnimationCancel(animation: android.animation.Animator) {
+                cancelled = true
+            }
+
+            override fun onAnimationEnd(animation: android.animation.Animator) {
+                removeIfCurrent()
+                if (!cancelled) settle()
+            }
+        })
         running.getOrPut(view) { mutableMapOf() }[key] = anim
+        velocities.getOrPut(view) { mutableMapOf() }[key] = velocity
         anim.start()
     }
 
     fun springScale(view: View, target: Float, spec: SpringSpec) {
-        spring(view, "scaleX", view.scaleX, target, spec, { view.scaleX = it })
-        spring(view, "scaleY", view.scaleY, target, spec, { view.scaleY = it })
+        spring(view, "scale", view.scaleX, target, spec, onUpdate = {
+            view.scaleX = it
+            view.scaleY = it
+        })
     }
 
-    fun springTranslationY(view: View, target: Float, spec: SpringSpec = SHEET_SOFT, onEnd: (() -> Unit)? = null) {
-        spring(view, "translationY", view.translationY, target, spec, { view.translationY = it }, onEnd)
+    fun springTranslationY(
+        view: View,
+        target: Float,
+        spec: SpringSpec = SHEET_SOFT,
+        onEnd: (() -> Unit)? = null,
+        initialVelocity: Float = 0f,
+    ) {
+        spring(view, "translationY", view.translationY, target, spec, { view.translationY = it }, onEnd, initialVelocity)
     }
 
-    fun springTranslationX(view: View, target: Float, spec: SpringSpec = INDICATOR, onEnd: (() -> Unit)? = null) {
-        spring(view, "translationX", view.translationX, target, spec, { view.translationX = it }, onEnd)
+    fun springTranslationX(
+        view: View,
+        target: Float,
+        spec: SpringSpec = INDICATOR,
+        onEnd: (() -> Unit)? = null,
+        initialVelocity: Float = 0f,
+    ) {
+        spring(view, "translationX", view.translationX, target, spec, { view.translationX = it }, onEnd, initialVelocity)
     }
 
     /**
@@ -107,14 +157,23 @@ object CouiMotion {
      */
     @SuppressLint("ClickableViewAccessibility")
     fun attachIrisPress(view: View, pressedScale: Float = 0.94f) {
+        var pressed = false
         view.setOnTouchListener { v, ev ->
             val wide = v.height > 0 && v.width.toFloat() / v.height.toFloat() > 2f
             when (ev.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
+                    pressed = true
                     val scale = if (wide) pressedScale.coerceAtLeast(0.96f) else pressedScale
                     springScale(v, scale, if (wide) WIDE_PRESS else COMPACT_PRESS)
                 }
+                MotionEvent.ACTION_MOVE -> {
+                    if (pressed && (ev.x < 0 || ev.y < 0 || ev.x > v.width || ev.y > v.height)) {
+                        pressed = false
+                        springScale(v, 1f, if (wide) WIDE_RELEASE else COMPACT_RELEASE)
+                    }
+                }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    pressed = false
                     springScale(v, 1f, if (wide) WIDE_RELEASE else COMPACT_RELEASE)
                 }
             }
@@ -124,39 +183,78 @@ object CouiMotion {
 
     /**
      * Attaches Iris Liquid Glass press + subtle rubber-band drag translation (ratio `0.05`,
-     * max stretch `28dp`, dead zone `5px`) without consuming clicks.
+     * max stretch `28dp`, touch-slop dead zone) without consuming clicks.
      */
     @SuppressLint("ClickableViewAccessibility")
     fun attachIrisGlassDrag(view: View, pressedScale: Float = 0.95f) {
         val density = view.resources.displayMetrics.density
         val maxStretchPx = 28f * density
-        val followSpec = SpringSpec(0.85f, 1754.60f)
+        val followRatio = 0.05f
         val releaseSpec = SpringSpec(0.35f, 223.80f)
+        val touchSlop = ViewConfiguration.get(view.context).scaledTouchSlop
         var downX = 0f
         var downY = 0f
+        var downTranslationX = 0f
+        var downTranslationY = 0f
+        var dragX: Boolean? = null
+        var tracker: VelocityTracker? = null
         view.setOnTouchListener { v, ev ->
             val wide = v.height > 0 && v.width.toFloat() / v.height.toFloat() > 2f
             when (ev.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
+                    cancel(v, "translationX")
+                    cancel(v, "translationY")
                     downX = ev.rawX
                     downY = ev.rawY
+                    downTranslationX = v.translationX
+                    downTranslationY = v.translationY
+                    dragX = null
+                    tracker?.recycle()
+                    tracker = VelocityTracker.obtain().apply { addMovement(ev) }
                     val scale = if (wide) pressedScale.coerceAtLeast(0.96f) else pressedScale
                     springScale(v, scale, if (wide) WIDE_PRESS else COMPACT_PRESS)
                 }
                 MotionEvent.ACTION_MOVE -> {
+                    tracker?.addMovement(ev)
                     val dx = ev.rawX - downX
                     val dy = ev.rawY - downY
-                    if (abs(dx) > 5f || abs(dy) > 5f) {
-                        val tx = (dx * 0.05f).coerceIn(-maxStretchPx, maxStretchPx)
-                        val ty = (dy * 0.05f).coerceIn(-maxStretchPx, maxStretchPx)
-                        springTranslationX(v, tx, followSpec)
-                        springTranslationY(v, ty, followSpec)
+                    if (dragX == null && (abs(dx) > touchSlop || abs(dy) > touchSlop)) {
+                        dragX = abs(dx) >= abs(dy)
+                    }
+                    when (dragX) {
+                        true -> v.translationX = (downTranslationX + dx * followRatio)
+                            .coerceIn(-maxStretchPx, maxStretchPx)
+                        false -> v.translationY = (downTranslationY + dy * followRatio)
+                            .coerceIn(-maxStretchPx, maxStretchPx)
+                        null -> Unit
                     }
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    tracker?.addMovement(ev)
+                    var vx = 0f
+                    var vy = 0f
+                    if (ev.actionMasked == MotionEvent.ACTION_UP) {
+                        tracker?.computeCurrentVelocity(1000)
+                        vx = tracker?.xVelocity ?: 0f
+                        vy = tracker?.yVelocity ?: 0f
+                    }
+                    tracker?.recycle()
+                    tracker = null
+                    val axis = dragX
+                    dragX = null
                     springScale(v, 1f, if (wide) WIDE_RELEASE else COMPACT_RELEASE)
-                    springTranslationX(v, 0f, releaseSpec)
-                    springTranslationY(v, 0f, releaseSpec)
+                    springTranslationX(
+                        v,
+                        0f,
+                        releaseSpec,
+                        initialVelocity = if (axis == false) 0f else vx * followRatio,
+                    )
+                    springTranslationY(
+                        v,
+                        0f,
+                        releaseSpec,
+                        initialVelocity = if (axis == true) 0f else vy * followRatio,
+                    )
                 }
             }
             false

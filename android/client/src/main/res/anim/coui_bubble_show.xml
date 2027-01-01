@@ -3,11 +3,11 @@
     android:shareInterpolator="true"
     android:interpolator="@anim/coui_dialog_interpolator">
     <scale
-        android:duration="600"
-        android:fromXScale="0.9" android:toXScale="1.0"
-        android:fromYScale="0.9" android:toYScale="1.0"
+        android:duration="180"
+        android:fromXScale="0.96" android:toXScale="1.0"
+        android:fromYScale="0.96" android:toYScale="1.0"
         android:pivotX="100%" android:pivotY="100%" />
     <alpha
-        android:duration="600"
+        android:duration="180"
         android:fromAlpha="0.0" android:toAlpha="1.0" />
 </set>

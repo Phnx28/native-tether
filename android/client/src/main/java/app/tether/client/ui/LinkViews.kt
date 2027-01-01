@@ -16,7 +16,7 @@ import app.tether.client.R
 internal class LinkViews(private val context: Context) {
     val background = context.getColor(R.color.background)
     private val surface = context.getColor(R.color.surface)
-    private val divider = (context.getColor(R.color.muted) and 0x00FFFFFF) or (0x40 shl 24)   // muted at 25 %
+    private val divider = context.getColor(R.color.divider)
     val accent = context.getColor(R.color.accent)
     private val muted = context.getColor(R.color.muted)
     private val connected = context.getColor(R.color.ok)
@@ -34,6 +34,8 @@ internal class LinkViews(private val context: Context) {
             text = value
             textSize = size
             setTextColor(color)
+            includeFontPadding = false
+            if (size >= 24f) letterSpacing = -0.02f
             if (bold) setTypeface(typeface, Typeface.BOLD)
         }
 
@@ -109,13 +111,13 @@ internal class LinkViews(private val context: Context) {
                         battery?.let {
                             addView(icon(R.drawable.ic_link_battery, 16, accent))
                             addView(space(7, 0))
-                            addView(text(it, 15f))
+                            addView(text(it, 15f).apply { typeface = context.couiNumberFont(); fontFeatureSettings = "tnum" })
                         }
                         if (battery != null && transport != null) addView(space(12, 0))
                         transport?.let {
                             addView(icon(R.drawable.ic_link_transport, 16, muted))
                             addView(space(7, 0))
-                            addView(text(it, 15f))
+                            addView(text(it, 15f).apply { typeface = context.couiNumberFont(); fontFeatureSettings = "tnum" })
                         }
                     })
                 }, LinearLayout.LayoutParams(0, -2, 1f))
@@ -164,7 +166,7 @@ internal class LinkViews(private val context: Context) {
     fun separator() = View(context).apply {
         setBackgroundColor(context.getColor(R.color.divider))
         layoutParams = LinearLayout.LayoutParams(-1, context.dp(1)).apply {
-            marginStart = context.dp(64)
+            marginStart = context.dp(68)
             marginEnd = context.dp(16)
         }
     }

@@ -83,7 +83,7 @@ fun Context.col(id: Int) = getColor(id)
 fun Context.upper(t: String) = t.uppercase(resources.configuration.locales[0])
 
 fun Context.label(t: CharSequence, colorId: Int = R.color.text, size: Float = 15f, bold: Boolean = false) = TextView(this).apply {
-    text = t; textSize = size; setTextColor(col(colorId)); setPadding(0, dp(2), 0, dp(2))
+    text = t; textSize = size; setTextColor(col(colorId)); includeFontPadding = false
     textAlignment = View.TEXT_ALIGNMENT_VIEW_START
     if (bold) setTypeface(typeface, Typeface.BOLD)
 }
@@ -93,7 +93,7 @@ fun Context.round(colorId: Int, sizeDp: Int) = GradientDrawable().apply { shape 
 fun Context.card() = LinearLayout(this).apply {
     orientation = LinearLayout.VERTICAL
     setPadding(dp(16), dp(12), dp(16), dp(12))
-    background = GradientDrawable().apply { setColor(col(R.color.surface)); cornerRadius = dp(16).toFloat() }
+    background = GradientDrawable().apply { setColor(col(R.color.surface)); cornerRadius = dp(20).toFloat(); setStroke(dp(1), col(R.color.card_stroke)) }
     layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) }
 }
 

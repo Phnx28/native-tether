@@ -45,11 +45,11 @@ fun Context.rippleColor(colorId: Int): ColorStateList = ColorStateList.valueOf(c
 /** A shape with a ripple confined to it. [fill] null = transparent; [stroke] draws an outline. */
 fun Context.pressable(fill: Int?, rippleId: Int, radiusDp: Float = 100f, oval: Boolean = false, stroke: Int? = null): Drawable {
     fun shape(color: Int?) = GradientDrawable().apply {
-        if (oval) shape = GradientDrawable.OVAL else cornerRadius = dp(1) * radiusDp
+        if (oval) shape = GradientDrawable.OVAL else cornerRadius = radiusDp * resources.displayMetrics.density
         color?.let { setColor(it) }
-        stroke?.let { setStroke(dp(1), it) }
+        stroke?.let { setStroke(resources.displayMetrics.density.toInt(), it) }
     }
-    val mask = GradientDrawable().apply { if (oval) shape = GradientDrawable.OVAL else cornerRadius = dp(1) * radiusDp; setColor(col(R.color.text)) }
+    val mask = GradientDrawable().apply { if (oval) shape = GradientDrawable.OVAL else cornerRadius = radiusDp * resources.displayMetrics.density; setColor(col(R.color.text)) }
     return RippleDrawable(rippleColor(rippleId), shape(fill), mask)
 }
 
@@ -213,7 +213,8 @@ class TabView(ctx: Context, iconId: Int, private val name: String, onClick: () -
         typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
     }
     private val badge = ctx.label("", R.color.on_accent, 11f).apply {
-        typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
+        typeface = ctx.couiNumberFont(medium = true)
+        fontFeatureSettings = "tnum"
     }
     private val iconRes = iconId
     private var selectedNow = false
@@ -228,7 +229,7 @@ class TabView(ctx: Context, iconId: Int, private val name: String, onClick: () -
             setPadding(0, 0, 0, 0); minWidth = ctx.dp(16); minHeight = ctx.dp(16)
             background = GradientDrawable().apply { cornerRadius = ctx.dp(8).toFloat(); setColor(ctx.col(R.color.bad)) }
         }
-        pill.addView(badge, FrameLayout.LayoutParams(-2, ctx.dp(16), Gravity.TOP or Gravity.END).apply { topMargin = ctx.dp(3); marginEnd = ctx.dp(6) })
+        pill.addView(badge, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.END).apply { topMargin = ctx.dp(3); marginEnd = ctx.dp(6) })
         addView(pill, LayoutParams(ctx.dp(56), ctx.dp(30)))
         text.apply { gravity = Gravity.CENTER; textAlignment = View.TEXT_ALIGNMENT_CENTER; maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
         addView(text, LayoutParams(-2, -2).apply { topMargin = ctx.dp(2) })

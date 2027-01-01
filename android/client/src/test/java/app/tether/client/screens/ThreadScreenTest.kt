@@ -91,7 +91,7 @@ class ThreadScreenTest {
     @Test fun sendIsEnabledOnlyWithText() {
         val send = Screens.all(Screens.root(a)).first { it.contentDescription?.toString() == s(R.string.send) }
         assertFalse(send.isEnabled)
-        assertEquals(View.GONE, send.visibility)
+        assertEquals(View.INVISIBLE, send.visibility)
         Screens.all(Screens.root(a)).filterIsInstance<EditText>().single().setText("Test text")
         assertTrue(send.isEnabled)
         assertEquals(View.VISIBLE, send.visibility)

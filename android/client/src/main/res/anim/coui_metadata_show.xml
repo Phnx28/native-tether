@@ -3,6 +3,6 @@
     android:shareInterpolator="true"
     android:interpolator="@anim/coui_dialog_interpolator">
     <alpha
-        android:duration="600"
+        android:duration="180"
         android:fromAlpha="0.0" android:toAlpha="1.0" />
 </set>

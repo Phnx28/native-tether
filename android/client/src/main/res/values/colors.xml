@@ -3,7 +3,7 @@
 <resources>
     <color name="accent">#00BD13</color>
     <color name="accent_blue">#0080FF</color>
-    <color name="on_accent">#FFFFFF</color>
+    <color name="on_accent">#E6000000</color>
     <color name="background">#FFF0F1F2</color>
     <color name="surface">#FFFFFF</color>
     <color name="surface_raised">#E6E7E9</color>
@@ -27,7 +27,7 @@
     <color name="danger_surface">#26EB3B2F</color>
     <color name="missed_red">#EC3E50</color>
     <color name="unread_red">#EB493D</color>
-    <color name="bubble_out">#0080FF</color>
+    <color name="bubble_out">#FF0066CC</color>
     <color name="bubble_in">#FFFFFF</color>
     <color name="compose_bg">#FFFFFF</color>
     <color name="nav_floating_bg">#F5FFFFFF</color>

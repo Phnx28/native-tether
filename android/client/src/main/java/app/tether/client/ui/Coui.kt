@@ -599,7 +599,7 @@ fun Context.couiSegmented(
 
 /**
  * Pill-shaped ColorOS 17 glass dialpad key: vertical sheen, luminous top rim stroke,
- * tabular OplusSans digit, spaced subtitle, and bounded tactile ripple.
+ * tabular Be Vietnam Pro digit, spaced subtitle, and bounded tactile ripple.
  */
 fun Context.couiDialKey(
     digit: String,
@@ -661,7 +661,6 @@ fun Context.couiDialKey(
     isClickable = true
     isFocusable = true
     setOnClickListener { onClick() }
-    CouiMotion.attachIrisPress(this, 0.92f)
     onLong?.let { l ->
         setOnLongClickListener {
             performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
@@ -697,8 +696,15 @@ fun Context.couiAzRail(
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         }, LinearLayout.LayoutParams(dp(18), 0, 1f))
     }
-    val hide = Runnable { bubble.animate().alpha(0f).setDuration(180).withEndAction { bubble.visibility = View.GONE }.start() }
     var last = ""
+    var animationVersion = 0
+    val hide = Runnable {
+        val version = ++animationVersion
+        bubble.animate().cancel()
+        bubble.animate().alpha(0f).setDuration(180).withEndAction {
+            if (version == animationVersion) bubble.visibility = View.GONE
+        }.start()
+    }
     rail.setOnTouchListener { v, e ->
         if (items.isEmpty()) return@setOnTouchListener false
         when (e.actionMasked) {
@@ -709,6 +715,8 @@ fun Context.couiAzRail(
                     last = ch
                     CouiHaptics.tick(v)
                     bubble.removeCallbacks(hide)
+                    animationVersion++
+                    bubble.animate().cancel()
                     bubble.text = ch
                     bubble.visibility = View.VISIBLE
                     bubble.alpha = 1f
@@ -719,6 +727,8 @@ fun Context.couiAzRail(
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                 last = ""
                 bubble.removeCallbacks(hide)
+                animationVersion++
+                bubble.animate().cancel()
                 bubble.postDelayed(hide, 350)
                 true
             }
