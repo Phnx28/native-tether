@@ -212,7 +212,7 @@ class TabView(ctx: Context, iconId: Int, private val name: String, onClick: () -
     private val text = ctx.label(name, R.color.nav_unselected_tint, 10f).apply {
         typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
     }
-    private val badge = ctx.label("", R.color.on_accent, 11f).apply {
+    private val badge = ctx.label("", android.R.color.white, 11f).apply {
         typeface = ctx.couiNumberFont(medium = true)
         fontFeatureSettings = "tnum"
     }

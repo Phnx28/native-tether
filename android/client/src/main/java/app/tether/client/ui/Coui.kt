@@ -579,6 +579,8 @@ fun Context.couiSegmented(
             typeface = Typeface.create(typeface, 500, false)
             setTextColor(col(if (active) R.color.text else R.color.muted))
             setPadding(dp(16), dp(6), dp(16), dp(6))
+            minWidth = dp(88)
+            minimumWidth = dp(88)
             minHeight = dp(32)
             minimumHeight = dp(32)
             background = if (active) {
@@ -593,7 +595,7 @@ fun Context.couiSegmented(
             isClickable = true
             isFocusable = true
             setOnClickListener { onSelect(key) }
-        }, LinearLayout.LayoutParams(0, dp(32), 1f))
+        }, LinearLayout.LayoutParams(-2, dp(32)))
     }
 }
 
@@ -681,7 +683,7 @@ fun Context.couiAzRail(
     val rail = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
         gravity = Gravity.CENTER_HORIZONTAL
-        setPadding(dp(2), dp(2), dp(2), dp(2))
+        setPadding(0, dp(2), dp(6), dp(2))
     }
     val items = if (letters.isEmpty()) emptyList() else letters
     for (ch in items) {
@@ -970,6 +972,7 @@ fun Context.couiIncallAction(
         checked == true -> col(R.color.incall_btn_on_icon)
         else -> col(R.color.on_accent)
     }
+    val iconTint = if (solidColorId == R.color.call_green) col(android.R.color.white) else fgColor
     val isEndRed = solidColorId == R.color.call_red
     val circle = ButtonFrame(this).apply {
         val fillShape = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(fill) }
@@ -988,7 +991,7 @@ fun Context.couiIncallAction(
         val mask = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(context.getColor(R.color.mask_white)) }
         background = RippleDrawable(ColorStateList.valueOf(fgColor).withAlpha(0x33), buttonBg, mask)
         addView(ImageView(context).apply {
-            setImageDrawable(getDrawable(iconId)?.mutate()?.apply { setTint(fgColor) })
+            setImageDrawable(getDrawable(iconId)?.mutate()?.apply { setTint(iconTint) })
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         }, FrameLayout.LayoutParams(dp(26), dp(26), Gravity.CENTER).apply {
             if (isEndRed) bottomMargin = dp(3)

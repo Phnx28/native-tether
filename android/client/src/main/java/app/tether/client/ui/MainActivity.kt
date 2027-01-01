@@ -227,7 +227,9 @@ class MainActivity : Activity() {
         watchKeypadBack(false)
         if (linkSection != null) { linkSection = null; watchLinkBack(false) }
         if (picked != null || pickedChats != null) { picked = null; pickedChats = null; watchBack(false) }
+        navBlurView.setImageDrawable(null)
         render()
+        scheduleNavBlur()
     }
 
     private fun openKeypad(prefill: String? = null) {
@@ -906,6 +908,7 @@ class MainActivity : Activity() {
             items += c
         }
         // Flat ColorOS 17 Contacts list: star icon for favourites, clean single-letter headers, no inline clutter.
+        val fabBottomMargin = Coui.NAV_HEIGHT + Coui.NAV_MARGIN_B + 8
         listScreen(if (searchOpen || query.isNotEmpty()) getString(R.string.search) else null, null, Rows(items) { it ->
             if (it is String) {
                 if (it == "★") label("★", R.color.warn, 15f, bold = true).apply {
@@ -932,7 +935,7 @@ class MainActivity : Activity() {
                         LinearLayout.LayoutParams(-1, 1).apply { marginStart = dp(18 + 44 + 14); marginEnd = dp(24) })
                 }
             }
-        }) { pos -> (items[pos] as? Contact)?.let { contactMenu(it) } }
+        }, bottomPadding = fabBottomMargin + 56 + 8) { pos -> (items[pos] as? Contact)?.let { contactMenu(it) } }
         val frame = listFrame ?: return
         frame.findViewWithTag<View>("contacts.empty")?.let { frame.removeView(it) }
         if (items.isEmpty()) frame.addView(label(getString(R.string.contacts_empty), R.color.muted, 16f).apply {
@@ -958,10 +961,10 @@ class MainActivity : Activity() {
         contactsFab = fab(R.drawable.ic_add_oppo, getString(R.string.new_contact), colorId = R.color.call_green, sizeDp = 56) {
             editContact(null)
         }.apply {
-            // Contacts scene dialer: green #ff00bd13, no elevation, 20dp bottom / 16dp end gap.
+            // Contacts scene dialer: green #ff00bd13, no elevation, 8dp above nav / 16dp end gap.
             elevation = 0f
             frame.addView(this, FrameLayout.LayoutParams(dp(56), dp(56), Gravity.END or Gravity.BOTTOM).apply {
-                marginEnd = dp(16); bottomMargin = dp(Coui.NAV_HEIGHT + Coui.NAV_MARGIN_B + 20)
+                marginEnd = dp(16); bottomMargin = dp(fabBottomMargin)
             })
         }
     }
@@ -1479,8 +1482,8 @@ class MainActivity : Activity() {
         val callPill = ButtonFrame(this).apply {
             val r = dp(29).toFloat()
             val fill = couiGreenCallDrawable(29)
-            background = android.graphics.drawable.RippleDrawable(rippleColor(R.color.on_accent), fill, GradientDrawable().apply { cornerRadius = r; setColor(col(android.R.color.white)) })
-            addView(android.widget.ImageView(context).apply { setImageDrawable(icon(R.drawable.ic_call, R.color.on_accent, 26)) }, FrameLayout.LayoutParams(dp(26), dp(26), Gravity.CENTER))
+            background = android.graphics.drawable.RippleDrawable(rippleColor(android.R.color.white), fill, GradientDrawable().apply { cornerRadius = r; setColor(col(android.R.color.white)) })
+            addView(android.widget.ImageView(context).apply { setImageDrawable(icon(R.drawable.ic_call, android.R.color.white, 26)) }, FrameLayout.LayoutParams(dp(26), dp(26), Gravity.CENTER))
             contentDescription = getString(R.string.call)
             isClickable = true; isFocusable = true
             setOnClickListener {
@@ -1811,7 +1814,7 @@ class MainActivity : Activity() {
             addView(basePic, FrameLayout.LayoutParams(dp(Coui.CONV_AVATAR_SIZE), dp(Coui.CONV_AVATAR_SIZE), Gravity.TOP or Gravity.START).apply {
                 topMargin = dp(14)
             })
-            if (unread && !picking) addView(label(if (c.unread > 99) "99+" else c.unread.toString(), R.color.on_accent, 11f, bold = true).apply {
+            if (unread && !picking) addView(label(if (c.unread > 99) "99+" else c.unread.toString(), android.R.color.white, 11f, bold = true).apply {
                 gravity = Gravity.CENTER
                 textAlignment = View.TEXT_ALIGNMENT_CENTER
                 setPadding(dp(4), 0, dp(4), 0)
@@ -1929,13 +1932,17 @@ class MainActivity : Activity() {
         if (linkSection == null) linkMenuScroll = (content.getChildAt(0) as? ScrollView)?.takeIf { listTab == TAB_LINK }?.scrollY ?: 0
         linkSection = section
         watchLinkBack(true)
+        navBlurView.setImageDrawable(null)
         linkTab()
+        scheduleNavBlur()
     }
 
     private fun closeLinkSection() {
         linkSection = null
         watchLinkBack(false)
+        navBlurView.setImageDrawable(null)
         linkTab()
+        scheduleNavBlur()
     }
 
     /** Back closes the Link page (Android 13+ through the back dispatcher, as [watchBack]). */
@@ -2250,7 +2257,7 @@ class MainActivity : Activity() {
         val me = linkViews.card(14)
         me.addView(label(upper(getString(R.string.this_phone)), R.color.accent, 12f, bold = true))
         val pm = getSystemService(PowerManager::class.java)
-        if (!pm.isIgnoringBatteryOptimizations(packageName)) me.addView(button(getString(R.string.allow_background), Look.OUTLINED) {
+        if (!pm.isIgnoringBatteryOptimizations(packageName)) me.addView(button(getString(R.string.allow_background), Look.TONAL) {
             runCatching { startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName"))) }
         })
         if (!app.hasLinkPermissions()) me.addView(button(getString(R.string.grant_permissions)) { askPermissions() })
@@ -2264,7 +2271,7 @@ class MainActivity : Activity() {
             *(UpdateUi.button(this, updater)?.let { t ->
                 arrayOf(button(t, Look.TONAL) { UpdateUi.onTap(this, updater, app.calls.hasCalls) })
             } ?: emptyArray()),
-            button(UpdateUi.dailyButton(this, updater), Look.OUTLINED) { updater.daily = !updater.daily },
+            button(UpdateUi.dailyButton(this, updater), Look.TONAL) { updater.daily = !updater.daily },
         ))
         UpdateUi.status(this, updater)?.let { me.addView(label(it, R.color.muted, 13f)) }
         me.addView(row(

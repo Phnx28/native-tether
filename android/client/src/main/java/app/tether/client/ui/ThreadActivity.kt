@@ -35,11 +35,8 @@ class ThreadActivity : Activity() {
     private lateinit var sendButton: View
     private lateinit var moreButton: View
     private var headerBlurView: android.widget.ImageView? = null
-    private var composerBlurView: android.widget.ImageView? = null
     private var headerBlurBmp: android.graphics.Bitmap? = null
     private var headerBlurBmpBack: android.graphics.Bitmap? = null
-    private var composerBlurBmp: android.graphics.Bitmap? = null
-    private var composerBlurBmpBack: android.graphics.Bitmap? = null
     private var lastThreadBlurAt = 0L
     private var threadBlurScheduled = false
     private lateinit var composerWrap: android.widget.FrameLayout
@@ -94,7 +91,7 @@ class ThreadActivity : Activity() {
             isStackFromBottom = true
             clipToPadding = false
         }
-        // Full-bleed list so messages scroll and visibly blur behind both the floating header and composer pill.
+        // Full-bleed list so messages scroll behind the floating header (blurred) and the glass composer capsule.
         pinned = dayChip("").apply {
             visibility = View.GONE
             setPadding(dp(12), dp(4), dp(12), dp(4))
@@ -162,13 +159,13 @@ class ThreadActivity : Activity() {
             }
         })
 
-        // Floating ColorOS 17 frosted-glass pill composer (img 5).
-        val compMat = GlassMaterials.bottomBar(dark)
-        val compRadius = dp(22).toFloat()
+        // One unified ColorOS 17 frosted-glass capsule composer (img 5): SIM pill, input and send inside one pill.
         composerWrap = android.widget.FrameLayout(this)
         val bar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; isBaselineAligned = false; gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(12), dp(8), dp(12), dp(8))
+            background = couiGlassPillDrawable(26)
+            setPadding(dp(6), dp(4), dp(6), dp(4))
+            minimumHeight = dp(52)
         }
         // The SIM this text goes out on (dual-SIM phones only): tap to choose.
         simButton = button("", Look.TONAL, colorId = R.color.text) { pickSim() }.apply {
@@ -178,7 +175,7 @@ class ThreadActivity : Activity() {
         bar.addView(simButton)
         input = EditText(this).apply {
             hint = getString(R.string.text_message); setTextColor(col(R.color.text)); setHintTextColor(col(R.color.muted)); maxLines = 5
-            background = null; textSize = 16f; setPadding(dp(16), dp(10), dp(16), dp(10))
+            background = null; textSize = 16f; setPadding(dp(10), dp(8), dp(10), dp(8))
             setLineSpacing(dp(2).toFloat(), 1f)
             setText(initialBody?.takeIf { it.isNotBlank() } ?: app.state.draft(address))
             addTextChangedListener(object : android.text.TextWatcher {
@@ -225,47 +222,11 @@ class ThreadActivity : Activity() {
                 }
             })
         }
-        val inputGlassWrap = android.widget.FrameLayout(this).apply {
-            // Messages uses an 8dp ordinary shadow (#8a000000), not a generic 10dp elevation.
-            elevation = dp(8).toFloat()
-            clipToOutline = true
-            outlineProvider = object : android.view.ViewOutlineProvider() {
-                override fun getOutline(view: View, outline: android.graphics.Outline) {
-                    outline.setRoundRect(0, 0, view.width, view.height, compRadius)
-                }
-            }
-        }
-        val cBlur = android.widget.ImageView(this).apply {
-            scaleType = android.widget.ImageView.ScaleType.FIT_XY
-            setBackgroundColor(compMat.over(col(R.color.background)))
-            compMat.buildRenderEffect(resources.displayMetrics.density, snapshotScale = 0.4f)?.let { setRenderEffect(it) }
-            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-        }
-        composerBlurView = cBlur
-        inputGlassWrap.addView(cBlur, android.widget.FrameLayout.LayoutParams(-1, -1))
-        val inputWrap = android.widget.FrameLayout(this).apply {
-            minimumHeight = dp(44)
-            background = CouiRimDrawable(
-                rimColor = context.getColor(R.color.mask_white),
-                cornerRadiiPx = floatArrayOf(compRadius, compRadius, compRadius, compRadius, compRadius, compRadius, compRadius, compRadius),
-                // mms_compose_input_bar_bg: ?couiColorBar (#fafafa/#1e1e1e), alpha 250.
-                fillColor = if (dark) 0xFA1E1E1E.toInt() else 0xFAFAFAFA.toInt(),
-                topStrength = if (dark) 0.14f else 0.30f,
-                bottomStrength = if (dark) 0.18f else 0.34f,
-                rimReachPx = dp(12).toFloat(),
-                layerStepPx = dp(1).toFloat(),
-                hairlineStrokePx = resources.displayMetrics.density * 0.65f,
-                hairlineColors = if (dark) intArrayOf(0x30FFFFFF, 0x0FFFFFFF, 0x0FFFFFFF, 0x26FFFFFF)
-                    else intArrayOf(0x66FFFFFF, 0x10000000, 0x10000000, 0x24000000),
-            )
-        }
-        inputWrap.addView(input, android.widget.FrameLayout.LayoutParams(-1, -2, Gravity.CENTER_VERTICAL))
-        inputGlassWrap.addView(inputWrap, android.widget.FrameLayout.LayoutParams(-1, -2))
-        bar.addView(inputGlassWrap, LinearLayout.LayoutParams(0, -2, 1f))
+        bar.addView(input, LinearLayout.LayoutParams(0, -2, 1f))
         sendButton = ButtonFrame(this).apply {
             background = pressable(col(R.color.accent), R.color.on_accent, oval = true)
-            addView(android.widget.ImageView(context).apply { setImageDrawable(icon(R.drawable.ic_send_up, R.color.on_accent, 26)) },
-                android.widget.FrameLayout.LayoutParams(dp(26), dp(26), Gravity.CENTER))
+            addView(android.widget.ImageView(context).apply { setImageDrawable(icon(R.drawable.ic_send_up, R.color.on_accent, 24)) },
+                android.widget.FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER))
             contentDescription = getString(R.string.send)
             isClickable = true; isFocusable = true
             isEnabled = input.text.isNotBlank()
@@ -273,7 +234,7 @@ class ThreadActivity : Activity() {
             setOnClickListener { send() }
             setOnLongClickListener { performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS); scheduleNew(); true }
         }
-        bar.addView(sendButton, LinearLayout.LayoutParams(dp(44), dp(44)).apply { marginStart = dp(8) })
+        bar.addView(sendButton, LinearLayout.LayoutParams(dp(40), dp(40)).apply { marginStart = dp(8) })
         composerWrap.addView(bar, android.widget.FrameLayout.LayoutParams(-1, -2))
         root.addView(composerWrap, android.widget.FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
         setContentView(root)
@@ -400,13 +361,6 @@ class ThreadActivity : Activity() {
                 val next = captureGlassSlice(list, hv, hv, bg, scale = 0.3f, reuse = headerBlurBmpBack)
                 headerBlurBmpBack = headerBlurBmp
                 headerBlurBmp = next
-            }
-        }
-        composerBlurView?.let { cv ->
-            if (cv.width > 0 && cv.height > 0) {
-                val next = captureGlassSlice(list, cv, cv, bg, scale = 0.4f, reuse = composerBlurBmpBack)
-                composerBlurBmpBack = composerBlurBmp
-                composerBlurBmp = next
             }
         }
     }

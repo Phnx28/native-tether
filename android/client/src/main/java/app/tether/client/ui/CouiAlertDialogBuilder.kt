@@ -47,7 +47,7 @@ private fun AlertDialog.applyCouiCenterDialogStyle() {
     val bottomMargin = context.dp(16)
     decor.setPadding(sideMargin, 0, sideMargin, bottomMargin)
     decor.background = InsetDrawable(
-        context.couiGlassPillDrawable(Coui.DIALOG_RADIUS),
+        context.couiSurface(R.color.dialog_surface, Coui.DIALOG_RADIUS),
         sideMargin,
         0,
         sideMargin,
@@ -103,8 +103,8 @@ private fun AlertDialog.applyCouiCenterDialogStyle() {
 private fun AlertDialog.styleCouiButtons(context: Context) {
     val buttons = listOf(
         Triple(AlertDialog.BUTTON_POSITIVE, true, context.col(R.color.on_accent)),
-        Triple(AlertDialog.BUTTON_NEGATIVE, false, context.col(R.color.accent)),
-        Triple(AlertDialog.BUTTON_NEUTRAL, false, context.col(R.color.accent)),
+        Triple(AlertDialog.BUTTON_NEGATIVE, false, context.col(R.color.text)),
+        Triple(AlertDialog.BUTTON_NEUTRAL, false, context.col(R.color.text)),
     )
     val styledButtons = mutableListOf<Button>()
     for ((which, filled, foreground) in buttons) {
@@ -117,9 +117,7 @@ private fun AlertDialog.styleCouiButtons(context: Context) {
         button.layoutParams?.height = context.dp(44)
         button.setPadding(context.dp(20), context.dp(8), context.dp(20), context.dp(8))
         button.stateListAnimator = null
-        val fill = if (filled) context.col(R.color.accent) else {
-            android.content.res.ColorStateList.valueOf(context.col(R.color.accent)).withAlpha(0x18).defaultColor
-        }
+        val fill = if (filled) context.col(R.color.accent) else context.col(R.color.chip_unselected_bg)
         button.background = context.pressable(
             fill,
             if (filled) R.color.on_accent else R.color.accent,
