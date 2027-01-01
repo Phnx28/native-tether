@@ -92,5 +92,5 @@ dependencies {
     testImplementation("androidx.compose.ui:ui-test-junit4:1.13.0")
     testImplementation("androidx.compose.ui:ui-test-manifest:1.13.0")
     androidTestImplementation("androidx.test:runner:1.6.2")
-    testImplementation("org.json:json:20260814")
+    testImplementation("org.json:json:20261213")
 }
